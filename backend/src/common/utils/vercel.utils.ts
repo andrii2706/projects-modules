@@ -24,6 +24,8 @@ const hosts = (env: NodeJS.ProcessEnv) =>
  * A value set in the project settings always wins.
  */
 export function applyVercelDefaults(env: NodeJS.ProcessEnv): void {
+  // a deployment of Vercel is always the «server» — not set in the project, so the build keeps its dev tools
+  env['NODE_ENV'] ??= 'production';
   const own = hosts(env);
   if (!env['APP_ORIGIN'] && own.length) env['APP_ORIGIN'] = own.map((h) => `https://${h}`).join(',');
   if (!env['APP_URL'] && own[0]) env['APP_URL'] = `https://${own[0]}${MODULE_PATH}/`;

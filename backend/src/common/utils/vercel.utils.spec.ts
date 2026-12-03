@@ -14,6 +14,7 @@ describe('Vercel: the defaults of the stage', () => {
     };
     applyVercelDefaults(env);
     expect(env).toMatchObject({
+      NODE_ENV: 'production',
       APP_ORIGIN: 'https://projects-stage.vercel.app,https://projects-stage-abc123.vercel.app',
       APP_URL: 'https://projects-stage.vercel.app/projects/',
       DB_MIGRATIONS_RUN: 'true',
