@@ -15,3 +15,6 @@ scripts/fake-1c/data.json
 
 # the letters written locally instead of sent, the files of the module
 backend/storage/
+
+# the build of the stage on Vercel (npm run vercel-build)
+.vercel/

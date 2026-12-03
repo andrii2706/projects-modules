@@ -74,6 +74,21 @@ cd frontend && npm start             # :4303, сторінки під /projects/
 (`cd portal/api && npm run start:dev`), і тоді `http://localhost:4303/projects/` працює сам: без сеансу —
 сторінка входу модуля, після входу — квиток порталу і назад на ту саму сторінку.
 
+## Stage на Vercel
+
+Увесь модуль — **один** проєкт Vercel (як `partscope`): сторінки — статичні файли під `/projects/`, API — одна
+функція `/projects/api/…`. Продакшн лишається на Cloud Run (`deploy/cloudrun.yaml`); Vercel — лише для stage з
+вигаданими даними.
+
+1. Vercel → **Add New → Project** → цей репозиторій, Root Directory — корінь (налаштування беруться з `vercel.json`).
+2. **Storage → Neon** (або власна база Neon у Франкфурті) — адреса з пулом у `DATABASE_URL`.
+3. **Settings → Environment Variables** — змінні з `deploy/vercel.env.example`.
+4. **Deploy**. Перший запит після деплою застосовує міграції. Адреса: `https://<проєкт>.vercel.app/projects/`.
+
+Збірка локально: `npm run vercel-build` (результат — `.vercel/output`). Що робить nginx модуля (префікс
+`/projects/api`), робить `backend/src/common/utils/vercel.utils.ts`; заголовки безпеки сторінок —
+`scripts/vercel-build.mjs`. Розклад сповіщень — Vercel Cron (на Hobby раз на добу, `NOTIFY_CRON`).
+
 ## Перевірки
 
 ```bash

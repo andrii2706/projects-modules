@@ -8,6 +8,10 @@
     "check": "npm run check:backend && npm run check:frontend",
     "platform:sync": "node ../portal/platform/scripts/sync.mjs .",
     "platform:check": "node ../portal/platform/scripts/sync.mjs . --check",
-    "ui:update": "npm --prefix frontend install @mr/ui@npm:@andrii2706/mr-ui@latest"
+    "ui:update": "npm --prefix frontend install @mr/ui@npm:@andrii2706/mr-ui@latest",
+    "vercel-build": "node scripts/vercel-build.mjs"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }
