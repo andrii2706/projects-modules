@@ -1,0 +1,323 @@
+@if (loading()) {
+  <ui-page-loader label="Відкриваємо налаштування проєкту…" />
+} @else if (project.error()) {
+  <div class="card mx-auto mt-6 max-w-lg p-8 text-center">
+    <h1 class="text-lg font-semibold">Налаштування не відкрито</h1>
+    <p class="mt-2 text-sm text-muted">{{ errorText(project.error()) }}</p>
+    <a uiButton="secondary" class="mt-5" routerLink="/">До проєктів</a>
+  </div>
+} @else if (project.value(); as p) {
+  <div class="mx-auto flex max-w-4xl flex-col gap-4">
+    <div>
+      <p class="mb-1 text-[13px] text-muted">
+        <a routerLink="/">Проєкти</a> / <a [routerLink]="['/p', p.key]">{{ p.name }}</a> /
+        Налаштування
+      </p>
+      <h1 class="text-2xl font-semibold">Налаштування проєкту</h1>
+      <p class="mt-1 text-sm text-muted">
+        {{ typeLabels()[p.type] }} · ключ задач <span class="font-mono">{{ p.key }}</span>
+        @if (!p.canManage) {
+          · змінювати може керівник проєкту або керівник юрособи
+        }
+      </p>
+    </div>
+
+    @if (error()) {
+      <p class="rounded-xl bg-danger/5 px-4 py-3 text-sm text-danger" role="alert">{{ error() }}</p>
+    }
+
+    <form class="card flex flex-col gap-4 p-5" (submit)="saveGeneral($event)" novalidate>
+      <h2 class="text-[15px] font-semibold">Загальне</h2>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label class="label" for="s-name">Назва</label>
+          <input
+            id="s-name"
+            class="input"
+            maxlength="120"
+            [value]="name()"
+            [disabled]="!p.canManage"
+            (input)="name.set($any($event.target).value)"
+            [attr.aria-invalid]="!!errors()['name']"
+          />
+          @if (errors()['name']) {
+            <p class="mt-1 text-xs text-danger">{{ errors()['name'] }}</p>
+          }
+        </div>
+        <div>
+          <label class="label" for="s-lead">Керівник проєкту</label>
+          <ui-select
+            inputId="s-lead"
+            title="Керівник проєкту"
+            [options]="leadItems()"
+            [value]="leadId()"
+            [disabled]="!p.canManage"
+            (picked)="leadId.set($event)"
+          />
+        </div>
+      </div>
+      <div>
+        <label class="label" for="s-description">Опис</label>
+        <textarea
+          id="s-description"
+          class="input min-h-20"
+          maxlength="4000"
+          [value]="description()"
+          [disabled]="!p.canManage"
+          (input)="description.set($any($event.target).value)"
+        ></textarea>
+      </div>
+      <fieldset>
+        <legend class="label">Колір дошки</legend>
+        <div class="flex flex-wrap gap-2">
+          @for (c of palette; track c) {
+            <button
+              type="button"
+              class="size-8 cursor-pointer rounded-lg ring-offset-2"
+              [class.ring-2]="color() === c"
+              [style.background]="c"
+              [style.--tw-ring-color]="c"
+              [disabled]="!p.canManage"
+              [attr.aria-pressed]="color() === c"
+              [attr.aria-label]="'Колір ' + c"
+              (click)="color.set(c)"
+            ></button>
+          }
+        </div>
+      </fieldset>
+      @if (p.canManage) {
+        <div class="flex justify-end">
+          <ui-button variant="primary" [busy]="saving()" type="submit" [disabled]="saving()">
+            Зберегти
+          </ui-button>
+        </div>
+      }
+    </form>
+
+    <form
+      class="card flex flex-col gap-4 p-5"
+      (submit)="saveDates($event)"
+      novalidate
+      aria-labelledby="dates-h"
+    >
+      <div>
+        <h2 id="dates-h" class="text-[15px] font-semibold">Терміни проєкту</h2>
+        <p class="mt-0.5 text-[13px] text-muted">
+          Видно в таблиці проєктів, над дошкою і на графіку «Завантаження». Час — київський.
+        </p>
+      </div>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label class="label" for="p-start">Початок</label>
+          <ui-date-input
+            inputId="p-start"
+            [withTime]="true"
+            defaultTime="09:00"
+            [value]="start()"
+            [disabled]="!p.canManage"
+            (valueChange)="start.set($event)"
+          />
+        </div>
+        <div>
+          <label class="label" for="p-deadline"
+            >Дедлайн <span class="font-normal text-muted">— день, місяць, рік, година</span></label
+          >
+          <ui-date-input
+            inputId="p-deadline"
+            [withTime]="true"
+            defaultTime="18:00"
+            align="right"
+            [value]="deadline()"
+            [disabled]="!p.canManage"
+            [invalid]="!!errors()['deadlineDate']"
+            (valueChange)="deadline.set($event)"
+          />
+          @if (deadlineInfo(); as d) {
+            @if (d.tone !== 'none') {
+              <p
+                class="mt-1 text-xs"
+                [class.text-danger]="d.tone === 'late'"
+                [class.text-warning]="d.tone === 'soon'"
+                [class.text-muted]="d.tone === 'ok'"
+              >
+                {{ d.text }}
+              </p>
+            }
+          }
+        </div>
+      </div>
+      <fieldset>
+        <legend class="label">Попередити заздалегідь</legend>
+        <div class="flex flex-wrap gap-1.5">
+          @for (d of remindOptions; track d) {
+            <ui-chip
+              [pressed]="remindDays().includes(d)"
+              [disabled]="!p.canManage"
+              (click)="toggleRemind(d)"
+            >
+              {{ d === 0 ? 'у день дедлайну' : d === 1 ? 'за 1 день' : 'за ' + d + ' днів' }}
+            </ui-chip>
+          }
+        </div>
+        <p class="mt-1.5 text-xs text-muted">
+          Лист керівнику проєкту й учасникам; після дедлайну — щоранку, доки проєкт не завершено.
+          Без назв задач і описів.
+        </p>
+      </fieldset>
+      @if (p.canManage) {
+        <div class="flex justify-end">
+          <ui-button variant="primary" [busy]="saving()" type="submit" [disabled]="saving()">
+            Зберегти терміни
+          </ui-button>
+        </div>
+      }
+    </form>
+
+    @if (p.canManage) {
+      <app-project-access [project]="p" />
+    }
+
+    <section class="card p-5" aria-labelledby="cols-h">
+      <h2 id="cols-h" class="text-[15px] font-semibold">Колонки дошки</h2>
+      <p class="mt-1 mb-3 text-[13px] text-muted">
+        Колонка — це етап роботи. «Готово» означає, що картку завершено. Ліміт карток у колонці не
+        забороняє додавати нові, лише підсвічує переповнену колонку.
+      </p>
+      <div class="overflow-x-auto">
+        <table class="table-base min-w-[640px]">
+          <thead>
+            <tr>
+              <th class="w-20">Порядок</th>
+              <th>Назва</th>
+              <th>Означає</th>
+              <th class="w-28">{{ words().limit }}</th>
+              <th class="w-12"><span class="sr-only">Дії</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (c of p.columns; track c.id; let first = $first; let last = $last) {
+              <tr>
+                <td class="whitespace-nowrap">
+                  <ui-icon-button
+                    type="button"
+                    [disabled]="!p.canManage || first || saving()"
+                    [label]="'Перемістити ліворуч: ' + c.name"
+                    (click)="updateColumn(c, { position: c.position - 1 })"
+                  >
+                    ←
+                  </ui-icon-button>
+                  <ui-icon-button
+                    type="button"
+                    [disabled]="!p.canManage || last || saving()"
+                    [label]="'Перемістити праворуч: ' + c.name"
+                    (click)="updateColumn(c, { position: c.position + 1 })"
+                  >
+                    →
+                  </ui-icon-button>
+                </td>
+                <td>
+                  <label class="sr-only" [for]="'c-name-' + c.id">Назва колонки</label>
+                  <input
+                    [id]="'c-name-' + c.id"
+                    class="input h-9"
+                    maxlength="60"
+                    [value]="c.name"
+                    [disabled]="!p.canManage"
+                    (change)="rename(c, $any($event.target).value)"
+                  />
+                </td>
+                <td>
+                  <label class="sr-only" [for]="'c-cat-' + c.id">Що означає колонка</label>
+                  <ui-select
+                    size="sm"
+                    [inputId]="'c-cat-' + c.id"
+                    title="Що означає колонка"
+                    [minPanelWidth]="260"
+                    [options]="categoryItems"
+                    [value]="c.category"
+                    [disabled]="!p.canManage"
+                    (picked)="updateColumn(c, { category: $any($event) })"
+                  />
+                </td>
+                <td>
+                  <label class="sr-only" [for]="'c-wip-' + c.id">Ліміт задач у роботі</label>
+                  <input
+                    [id]="'c-wip-' + c.id"
+                    type="number"
+                    min="1"
+                    max="999"
+                    class="input h-9"
+                    placeholder="—"
+                    [value]="c.wipLimit ?? ''"
+                    [disabled]="!p.canManage"
+                    (change)="setLimit(c, $any($event.target).value)"
+                  />
+                </td>
+                <td>
+                  @if (p.canManage && p.columns.length > 1) {
+                    <ui-icon-button
+                      type="button"
+                      [disabled]="saving()"
+                      [label]="'Видалити колонку ' + c.name"
+                      (click)="removeColumn(c)"
+                      buttonClass="text-danger"
+                    >
+                      ×
+                    </ui-icon-button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (p.canManage && !p.archived) {
+        <form class="mt-3 flex flex-wrap gap-2" (submit)="addColumn($event)">
+          <label class="sr-only" for="c-new">Нова колонка</label>
+          <input
+            id="c-new"
+            class="input h-9 max-w-64"
+            maxlength="60"
+            placeholder="Нова колонка"
+            [value]="newColumn()"
+            (input)="newColumn.set($any($event.target).value)"
+          />
+          <label class="sr-only" for="c-new-cat">Що означає</label>
+          <ui-select
+            class="w-44"
+            size="sm"
+            inputId="c-new-cat"
+            title="Що означає колонка"
+            [minPanelWidth]="260"
+            [options]="categoryItems"
+            [value]="newCategory()"
+            (picked)="newCategory.set($any($event))"
+          />
+          <ui-button size="sm" type="submit" [disabled]="!newColumn().trim() || saving()">
+            Додати колонку
+          </ui-button>
+        </form>
+      }
+    </section>
+
+    @if (p.canManage) {
+      <section class="card flex flex-wrap items-center gap-3 p-5" aria-labelledby="arch-h">
+        <div class="min-w-0 flex-1">
+          <h2 id="arch-h" class="text-[15px] font-semibold">Архів</h2>
+          <p class="mt-1 text-[13px] text-muted">
+            {{
+              p.archived
+                ? 'Проєкт в архіві: його видно, але змінювати не можна.'
+                : 'Завершений проєкт можна перенести в архів — дані лишаться, дошка стане лише для перегляду.'
+            }}
+          </p>
+        </div>
+        @if (p.archived) {
+          <ui-button (click)="archive(false)"> Повернути з архіву </ui-button>
+        } @else {
+          <ui-button (click)="archive(true)"> Перенести в архів </ui-button>
+        }
+      </section>
+    }
+  </div>
+}

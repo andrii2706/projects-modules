@@ -1,0 +1,136 @@
+<div class="mx-auto flex max-w-3xl flex-col gap-5">
+  <div>
+    <p class="mb-1 text-[13px] text-muted"><a routerLink="/">Проєкти</a> / Новий проєкт</p>
+    <h1 class="text-2xl font-semibold">Створити проєкт</h1>
+  </div>
+
+  <aside
+    class="rounded-xl border border-line bg-surface px-4 py-3.5 text-sm"
+    aria-label="Що таке проєкт"
+  >
+    <p>{{ words().projectIs }}</p>
+    <p class="mt-1.5 text-[13px] text-muted">Наприклад: {{ words().examples.join(' · ') }}.</p>
+  </aside>
+
+  <form class="card flex flex-col gap-5 p-5 sm:p-6" (submit)="save($event)" novalidate>
+    <div class="grid gap-4 sm:grid-cols-[1fr_180px]">
+      <div>
+        <label class="label" for="name">Назва</label>
+        <input
+          id="name"
+          class="input"
+          maxlength="120"
+          autocomplete="off"
+          [placeholder]="words().examples[0]"
+          [value]="name()"
+          (input)="typeName($any($event.target).value)"
+          [attr.aria-invalid]="!!errors()['name']"
+          aria-describedby="name-err"
+        />
+        @if (errors()['name']) {
+          <p id="name-err" class="mt-1 text-xs text-danger">{{ errors()['name'] }}</p>
+        }
+      </div>
+      <div>
+        <label class="label" for="key">Ключ задач</label>
+        <input
+          id="key"
+          class="input font-mono uppercase"
+          maxlength="10"
+          autocomplete="off"
+          placeholder="ПВ"
+          [value]="key()"
+          (input)="typeKey($any($event.target).value)"
+          [attr.aria-invalid]="!!errors()['key']"
+          aria-describedby="key-hint"
+        />
+        <p
+          id="key-hint"
+          class="mt-1 text-xs"
+          [class]="errors()['key'] ? 'text-danger' : 'text-muted'"
+        >
+          {{
+            errors()['key'] ||
+              'Задачі матимуть номери ' + (key() || 'ПВ') + '-1, ' + (key() || 'ПВ') + '-2…'
+          }}
+        </p>
+      </div>
+    </div>
+
+    <fieldset>
+      <legend class="label">Шаблон</legend>
+      <div class="grid gap-2.5 sm:grid-cols-2">
+        @for (t of templates(); track t.id) {
+          <label
+            class="flex cursor-pointer gap-3 rounded-xl border p-3.5"
+            [class]="
+              chosen() === t.id ? 'border-brand-600 bg-brand-50' : 'border-line hover:bg-sunken'
+            "
+          >
+            <input
+              type="radio"
+              name="template"
+              class="radio mt-1"
+              [checked]="chosen() === t.id"
+              (change)="chosen.set(t.id)"
+            />
+            <span class="min-w-0">
+              <b class="block text-sm"
+                >{{ t.name }}
+                <span class="badge ml-1 bg-sunken font-normal">{{ typeLabels()[t.type] }}</span></b
+              >
+              <span class="text-[13px] text-muted">{{ t.description }}</span>
+            </span>
+          </label>
+        }
+      </div>
+    </fieldset>
+
+    <p class="rounded-[10px] bg-sunken px-3 py-2.5 text-xs leading-relaxed text-ink">
+      Проєкт бачать лише його учасники, ви як керівник і директор та адміністратор юрособи. Людей
+      додасте в налаштуваннях проєкту, розділ «Доступ».
+    </p>
+
+    <fieldset>
+      <legend class="label">Колір дошки</legend>
+      <div class="flex flex-wrap gap-2">
+        @for (c of palette; track c) {
+          <button
+            type="button"
+            class="size-8 cursor-pointer rounded-lg ring-offset-2"
+            [class.ring-2]="color() === c"
+            [style.background]="c"
+            [style.--tw-ring-color]="c"
+            [attr.aria-pressed]="color() === c"
+            [attr.aria-label]="'Колір ' + c"
+            (click)="color.set(c)"
+          ></button>
+        }
+      </div>
+    </fieldset>
+
+    <div>
+      <label class="label" for="description"
+        >Опис <span class="font-normal text-muted">(необов’язково)</span></label
+      >
+      <textarea
+        id="description"
+        class="input min-h-24"
+        maxlength="4000"
+        [value]="description()"
+        (input)="description.set($any($event.target).value)"
+      ></textarea>
+    </div>
+
+    @if (error() && !errors()['name'] && !errors()['key']) {
+      <p class="rounded-xl bg-danger/5 px-4 py-3 text-sm text-danger" role="alert">{{ error() }}</p>
+    }
+
+    <div class="flex flex-wrap justify-end gap-2">
+      <a uiButton="secondary" routerLink="/">Скасувати</a>
+      <ui-button variant="primary" [busy]="saving()" type="submit" [disabled]="saving()">
+        {{ saving() ? 'Створюємо…' : 'Створити проєкт' }}
+      </ui-button>
+    </div>
+  </form>
+</div>

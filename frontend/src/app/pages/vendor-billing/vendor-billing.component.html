@@ -1,0 +1,642 @@
+<div class="mx-auto flex max-w-[1180px] flex-col gap-5 pt-4">
+  <div>
+    <h1 class="ui-title text-[26px]">Оплати модуля</h1>
+    <p class="mt-1 max-w-[70ch] text-[15px] text-muted">
+      Компанії, які платять за «Керування проєктами» тут, а не через портал: реквізити й ціни
+      рахунків, рахунки й позначки оплати. Компанія бачить зміни одразу на своїй сторінці «Оплата».
+    </p>
+  </div>
+
+  @if (!allowed()) {
+    <ui-alert tone="warning" heading="Лише для головного адміністратора">
+      Оплатами модуля керує головний адміністратор платформи.
+    </ui-alert>
+  } @else if (loading()) {
+    <ui-page-loader label="Відкриваємо оплати модуля…" />
+  } @else if (companies.error()) {
+    <div class="card p-5" role="alert">
+      <p class="text-sm">Не вдалося завантажити компанії.</p>
+      <ui-button class="mt-3" (click)="companies.reload()"> Спробувати ще раз </ui-button>
+    </div>
+  } @else {
+    <!-- the requisites and the prices: open while something an invoice needs is missing -->
+    <section class="card overflow-hidden" aria-labelledby="set-h">
+      <button
+        type="button"
+        class="flex w-full cursor-pointer items-center gap-3 p-5 text-left hover:bg-sunken"
+        [attr.aria-expanded]="settingsOpen()"
+        aria-controls="settings-form"
+        (click)="settingsOpen.set(!settingsOpen())"
+      >
+        <span class="min-w-0 flex-1">
+          <span id="set-h" class="block text-base font-semibold">Реквізити й ціни</span>
+          <span class="mt-0.5 block text-sm text-muted">
+            @if (settings.hasValue()) {
+              @if (settings.value().ready) {
+                {{ settings.value().seller.name }} · місяць
+                {{ formatUah(settings.value().monthlyPrice) }} · рік
+                {{ formatUah(settings.value().yearlyPrice) }}
+              } @else {
+                Не заповнено — без реквізитів рахунки не виставляються
+              }
+            }
+          </span>
+        </span>
+        @if (settings.hasValue() && !settings.value().ready) {
+          <span class="badge bg-warning/12 text-warning">потрібно заповнити</span>
+        }
+        <ui-icon [name]="settingsOpen() ? 'minus' : 'plus'" [size]="18" />
+      </button>
+      @if (settingsOpen()) {
+        <form
+          id="settings-form"
+          class="border-t border-line p-5"
+          (submit)="saveSettings($event)"
+          novalidate
+        >
+          <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+            @for (f of sellerFields; track f.key) {
+              <div>
+                <label class="label" [for]="'seller-' + f.key">{{ f.label }}</label>
+                <input
+                  [id]="'seller-' + f.key"
+                  class="input h-10"
+                  [value]="form().seller[f.key]"
+                  [placeholder]="f.hint ?? ''"
+                  (input)="setSeller(f.key, $event)"
+                />
+              </div>
+            }
+            <label class="flex cursor-pointer items-center gap-2 self-end pb-2 text-sm">
+              <input
+                type="checkbox"
+                class="toggle toggle-sm"
+                [checked]="form().seller.vatPayer"
+                (change)="setSeller('vatPayer', $event)"
+              />
+              Платник ПДВ (у рахунку виділяється ПДВ 20 %)
+            </label>
+          </div>
+          <div class="mt-5 grid gap-x-4 gap-y-3 sm:grid-cols-3">
+            <div>
+              <label class="label" for="price-month">Ціна за місяць, грн</label>
+              <input
+                id="price-month"
+                class="input h-10"
+                inputmode="decimal"
+                [value]="form().monthlyPrice ?? ''"
+                placeholder="не пропонується"
+                (input)="setPrice('monthlyPrice', $event)"
+              />
+            </div>
+            <div>
+              <label class="label" for="price-year">Ціна за рік, грн</label>
+              <input
+                id="price-year"
+                class="input h-10"
+                inputmode="decimal"
+                [value]="form().yearlyPrice ?? ''"
+                placeholder="не пропонується"
+                (input)="setPrice('yearlyPrice', $event)"
+              />
+            </div>
+            <div>
+              <label class="label" for="prefix">Префікс номера рахунку</label>
+              <input
+                id="prefix"
+                class="input h-10"
+                [value]="form().invoicePrefix"
+                placeholder="КП"
+                (input)="setText('invoicePrefix', $event)"
+              />
+            </div>
+            <div>
+              <label class="label" for="due">Оплатити за, днів</label>
+              <input
+                id="due"
+                class="input h-10"
+                type="number"
+                min="1"
+                max="60"
+                [value]="form().dueDays"
+                (input)="setNumber('dueDays', $event)"
+              />
+            </div>
+            <div>
+              <label class="label" for="trial">Пробний період, днів</label>
+              <input
+                id="trial"
+                class="input h-10"
+                type="number"
+                min="0"
+                max="365"
+                [value]="form().trialDays"
+                (input)="setNumber('trialDays', $event)"
+              />
+            </div>
+            <div class="sm:col-span-3">
+              <label class="label" for="service">Назва послуги в рахунку</label>
+              <input
+                id="service"
+                class="input h-10"
+                [value]="form().serviceName"
+                (input)="setText('serviceName', $event)"
+              />
+            </div>
+          </div>
+          @if (settingsError()) {
+            <ui-alert class="mt-4">{{ settingsError() }}</ui-alert>
+          }
+          <ui-button class="mt-5" variant="primary" type="submit" [busy]="savingSettings()">
+            Зберегти реквізити й ціни
+          </ui-button>
+        </form>
+      }
+    </section>
+
+    <!-- the bank: read by itself twice a working day; what it could not recognise waits here -->
+    <section class="card overflow-hidden" aria-labelledby="bank-h">
+      <div class="flex flex-wrap items-start justify-between gap-3 p-5 pb-3">
+        <div class="min-w-0 flex-[1_1_380px]">
+          <h2 id="bank-h" class="text-base font-semibold">Оплати з банку</h2>
+          @if (bank.hasValue()) {
+            @if (bank.value().connected) {
+              <p class="mt-0.5 text-sm text-muted">
+                {{ bank.value().provider }} · {{ bank.value().schedule }}. Оплата з номером рахунку
+                або з ЄДРПОУ компанії й сумою тарифу зараховується сама.
+              </p>
+            } @else {
+              <p class="mt-0.5 text-sm text-muted">
+                Банк ще не підключено — завантажте виписку файлом (1С або CSV, як її вивантажує
+                банк). Оплати зарахуються так само, як із банку.
+              </p>
+            }
+          }
+        </div>
+        <div class="flex flex-wrap gap-2">
+          @if (bank.hasValue() && bank.value().connected) {
+            <ui-button [busy]="busy() === 'sync'" (click)="syncNow()" icon="refresh"
+              >Перевірити зараз
+            </ui-button>
+          }
+          <label class="btn btn-secondary cursor-pointer" [class.btn-disabled]="!!busy()">
+            <ui-icon name="upload" [size]="16" />Завантажити виписку
+            <input
+              type="file"
+              class="sr-only"
+              accept=".txt,.csv,text/plain,text/csv"
+              [disabled]="!!busy()"
+              (change)="upload($event)"
+            />
+          </label>
+        </div>
+      </div>
+      @if (bankLoading()) {
+        <div class="px-5 pb-5"><ui-skeleton-list [rows]="2" [lines]="1" /></div>
+      } @else if (bank.hasValue()) {
+        @if (bank.value().runs.length) {
+          <ul class="flex flex-wrap gap-2 px-5 pb-4 text-xs" aria-label="Останні перевірки">
+            @for (r of bank.value().runs.slice(0, 4); track r.slot) {
+              <li
+                class="rounded-lg border px-2.5 py-1.5"
+                [class]="
+                  r.error ? 'border-danger/30 bg-danger/5 text-danger' : 'border-line text-muted'
+                "
+              >
+                {{ runText(r) }}
+              </li>
+            }
+          </ul>
+        }
+        @if (bank.value().unmatched.length) {
+          <div class="overflow-x-auto border-t border-line">
+            <table class="table-base min-w-[980px]">
+              <caption class="sr-only">
+                Оплати, які не вдалося зарахувати самостійно
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="!px-5">Оплата</th>
+                  <th scope="col">Платник</th>
+                  <th scope="col">Призначення</th>
+                  <th scope="col">Зарахувати компанії</th>
+                  <th scope="col"><span class="sr-only">Дії</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (tx of bank.value().unmatched; track tx.id) {
+                  <tr>
+                    <td class="!px-5">
+                      <b class="font-medium whitespace-nowrap tabular-nums">{{
+                        formatUah(tx.amount)
+                      }}</b>
+                      <span class="block text-xs text-muted">{{ uaDate(tx.bookedOn) }}</span>
+                    </td>
+                    <td class="max-w-[200px] text-sm">
+                      <span class="block truncate" [title]="tx.payerName">{{
+                        tx.payerName || '—'
+                      }}</span>
+                      <span class="text-xs text-muted">{{ tx.payerCode || 'без коду' }}</span>
+                    </td>
+                    <td class="max-w-[280px] text-sm">
+                      <span class="line-clamp-2" [title]="tx.purpose">{{ tx.purpose }}</span>
+                      <span class="text-xs text-warning">{{ tx.note }}</span>
+                    </td>
+                    <td>
+                      <div class="flex items-center gap-1.5">
+                        <ui-select
+                          class="block w-[200px]"
+                          size="sm"
+                          [inputId]="'tx-co-' + tx.id"
+                          ariaLabel="Компанія"
+                          title="Компанія"
+                          placeholder="Оберіть компанію"
+                          [options]="companyItems()"
+                          [value]="linkOf(tx).company"
+                          [minPanelWidth]="260"
+                          (picked)="setCompany(tx, $event)"
+                        />
+                        <label class="sr-only" [for]="'tx-m-' + tx.id">Місяців</label>
+                        <input
+                          [id]="'tx-m-' + tx.id"
+                          type="number"
+                          min="1"
+                          max="36"
+                          class="input h-8 w-[64px] text-xs"
+                          [value]="linkOf(tx).months"
+                          (input)="setLink(tx, 'months', $event)"
+                        />
+                        <span class="text-xs text-muted">міс.</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="flex justify-end gap-1.5">
+                        <ui-button
+                          variant="primary"
+                          size="sm"
+                          [busy]="busy() === tx.id"
+                          (click)="linkTx(tx)"
+                        >
+                          Зарахувати
+                        </ui-button>
+                        <ui-button
+                          variant="ghost"
+                          size="sm"
+                          [disabled]="!!busy()"
+                          (click)="ignoreTx(tx)"
+                        >
+                          Не за модуль
+                        </ui-button>
+                      </div>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p class="border-t border-line px-5 py-4 text-sm text-muted">
+            Нерозпізнаних оплат немає — усе, що прийшло, зараховано.
+          </p>
+        }
+      }
+    </section>
+
+    <!-- who pays here -->
+    <section class="card overflow-hidden" aria-labelledby="pay-h">
+      <div class="p-5 pb-3">
+        <h2 id="pay-h" class="text-base font-semibold">Платять у модулі</h2>
+        <p class="mt-0.5 text-sm text-muted">
+          Ті, хто зареєструвався тут сам, і ті, кому ви ввімкнули оплату. Натисніть на компанію, щоб
+          побачити її рахунки.
+        </p>
+      </div>
+      @if (paying().length) {
+        <div class="overflow-x-auto">
+          <table class="table-base min-w-[820px]">
+            <thead>
+              <tr>
+                <th scope="col" class="!px-5">Компанія</th>
+                <th scope="col">Стан</th>
+                <th scope="col">Доступ до</th>
+                <th scope="col">Рахунки</th>
+                <th scope="col"><span class="sr-only">Дії</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (c of paying(); track c.legalEntityId) {
+                <tr [class.bg-brand-50]="selected() === c.legalEntityId">
+                  <td class="!px-5">
+                    <ui-button
+                      variant="link"
+                      [expanded]="selected() === c.legalEntityId"
+                      (click)="open(c)"
+                      buttonClass="text-left text-ink"
+                    >
+                      {{ c.name }}
+                    </ui-button>
+                    <span class="block text-xs text-muted"
+                      >ЄДРПОУ {{ c.edrpou }} ·
+                      {{ c.source === 'self' ? 'зареєструвалась у модулі' : 'з порталу' }}</span
+                    >
+                  </td>
+                  <td>
+                    <span class="badge" [class]="stateBadges[c.state]">{{
+                      stateLabels[c.state]
+                    }}</span>
+                    @if (c.plan) {
+                      <span class="block text-xs text-muted">«{{ planLabels[c.plan] }}»</span>
+                    }
+                    @if (c.enterpriseRequestedAt && c.plan === 'ENTERPRISE') {
+                      <span class="badge mt-1 bg-brand-100 text-brand-800">заявка Enterprise</span>
+                    }
+                  </td>
+                  <td class="text-sm whitespace-nowrap tabular-nums">
+                    @if (c.paidUntil) {
+                      оплачено до {{ uaDate(c.paidUntil) }}
+                    }
+                    @if (c.trialUntil) {
+                      <span class="block text-xs text-muted"
+                        >пробний до {{ uaDate(c.trialUntil) }}</span
+                      >
+                    }
+                    @if (!c.paidUntil && !c.trialUntil) {
+                      <span class="text-muted">—</span>
+                    }
+                  </td>
+                  <td class="text-sm">
+                    @if (c.overdueInvoices) {
+                      <span class="badge bg-danger/12 text-danger"
+                        >прострочено: {{ c.overdueInvoices }}</span
+                      >
+                    } @else if (c.unpaidInvoices) {
+                      <span class="badge bg-warning/12 text-warning"
+                        >очікують: {{ c.unpaidInvoices }}</span
+                      >
+                    } @else if (c.paidUntil) {
+                      <span class="text-muted">усе оплачено</span>
+                    } @else {
+                      <span class="text-muted">рахунків немає</span>
+                    }
+                  </td>
+                  <td class="text-right">
+                    <ui-button
+                      variant="ghost"
+                      size="sm"
+                      [busy]="busy() === 'req-' + c.legalEntityId"
+                      (click)="toggleRequired(c)"
+                    >
+                      Вимкнути оплату
+                    </ui-button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="px-5 pb-5 text-sm text-muted">
+          Поки жодна компанія не платить у модулі. Ті, що зареєструються тут самі, з’являться
+          автоматично.
+        </p>
+      }
+    </section>
+
+    @if (company(); as c) {
+      <!-- the opened company: a longer free period, an invoice by hand -->
+      <section class="card p-5" aria-labelledby="co-h">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 id="co-h" class="text-base font-semibold">{{ c.name }}</h2>
+            <p class="mt-0.5 text-sm text-muted">
+              Оплата в модулі з {{ uaDate(c.billingSince) || '—' }}
+            </p>
+            @if (c.enterpriseRequestedAt) {
+              <p class="mt-2 max-w-[70ch] rounded-lg bg-sunken px-3 py-2 text-sm">
+                <b class="font-medium">Заявка Enterprise:</b>
+                {{ c.enterpriseNote || 'без побажань' }} — погодьте умови й виставте рахунок нижче.
+              </p>
+            }
+          </div>
+          <ui-button variant="ghost" size="sm" (click)="open(c)"> Закрити </ui-button>
+        </div>
+        <div class="mt-4 grid gap-5 lg:grid-cols-[1fr_1.4fr]">
+          <div class="rounded-xl border border-line p-4">
+            <h3 class="text-sm font-semibold">Пробний період</h3>
+            <p class="mt-0.5 text-xs text-muted">
+              Подовжте, якщо домовились із клієнтом. До цієї дати модуль працює без оплати.
+            </p>
+            <div class="mt-3 flex flex-wrap items-end gap-2">
+              <div>
+                <label class="label" for="trial-until">До (включно)</label>
+                <ui-date-input
+                  inputId="trial-until"
+                  [value]="trialUntil()"
+                  (valueChange)="trialUntil.set($event)"
+                />
+              </div>
+              <ui-button [busy]="busy() === 'trial'" (click)="extendTrial(c)"> Зберегти </ui-button>
+            </div>
+          </div>
+          <form class="rounded-xl border border-line p-4" (submit)="issue(c, $event)" novalidate>
+            <h3 class="text-sm font-semibold">Рахунок на особливих умовах</h3>
+            <p class="mt-0.5 text-xs text-muted">
+              Будь-яка сума за 1–36 місяців — з наступного дня після оплаченого строку. Компанії
+              прийде лист.
+            </p>
+            <div class="mt-3 grid gap-2 sm:grid-cols-[90px_140px_1fr]">
+              <div>
+                <label class="label" for="inv-months">Місяців</label>
+                <input
+                  id="inv-months"
+                  type="number"
+                  min="1"
+                  max="36"
+                  class="input h-10"
+                  [value]="invoiceForm().months"
+                  (input)="setInvoice('months', $event)"
+                />
+              </div>
+              <div>
+                <label class="label" for="inv-total">Сума, грн</label>
+                <input
+                  id="inv-total"
+                  inputmode="decimal"
+                  class="input h-10"
+                  [value]="invoiceForm().total || ''"
+                  (input)="setInvoice('total', $event)"
+                />
+              </div>
+              <div>
+                <label class="label" for="inv-desc">Рядок рахунку (необов’язково)</label>
+                <input
+                  id="inv-desc"
+                  class="input h-10"
+                  [value]="invoiceForm().description"
+                  placeholder="за замовчуванням — послуга, тариф і період"
+                  (input)="setInvoice('description', $event)"
+                />
+              </div>
+            </div>
+            <ui-button class="mt-3" variant="primary" type="submit" [busy]="busy() === 'issue'">
+              Виставити рахунок
+            </ui-button>
+          </form>
+        </div>
+        @if (actionError()) {
+          <ui-alert class="mt-4">{{ actionError() }}</ui-alert>
+        }
+      </section>
+    }
+
+    <!-- the invoices: of the opened company, otherwise those waiting for the money -->
+    <section class="card overflow-hidden" aria-labelledby="inv-h">
+      <div class="p-5 pb-3">
+        <h2 id="inv-h" class="text-base font-semibold">
+          {{ company() ? 'Рахунки компанії' : 'Очікують оплати' }}
+        </h2>
+        <p class="mt-0.5 text-sm text-muted">
+          Звірте надходження у виписці банку й позначте рахунок оплаченим — доступ подовжиться до
+          кінця його періоду.
+        </p>
+      </div>
+      @if (invoicesLoading() && !invoices.hasValue()) {
+        <div class="px-5 pb-5"><ui-skeleton-list [rows]="3" [lines]="1" /></div>
+      } @else if (shownInvoices().length) {
+        <div class="overflow-x-auto">
+          <table class="table-base min-w-[900px]">
+            <thead>
+              <tr>
+                <th scope="col" class="!px-5">Рахунок</th>
+                <th scope="col">Компанія</th>
+                <th scope="col">Період</th>
+                <th scope="col" class="text-right">Сума</th>
+                <th scope="col">Статус</th>
+                <th scope="col"><span class="sr-only">Дії</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (i of shownInvoices(); track i.id) {
+                <tr>
+                  <td class="!px-5">
+                    <b class="font-medium whitespace-nowrap tabular-nums">№ {{ i.number }}</b>
+                    <span class="block text-xs text-muted">від {{ uaDate(i.issuedAt) }}</span>
+                  </td>
+                  <td class="max-w-[220px] truncate text-sm" [title]="i.buyerName">
+                    {{ i.buyerName }}
+                  </td>
+                  <td class="text-sm whitespace-nowrap tabular-nums">
+                    {{ uaDate(i.periodFrom) }} – {{ uaDate(i.periodTo) }}
+                  </td>
+                  <td class="text-right font-medium whitespace-nowrap tabular-nums">
+                    {{ formatUah(i.total) }}
+                  </td>
+                  <td>
+                    <span
+                      class="badge"
+                      [class]="i.overdue ? 'bg-danger/12 text-danger' : invoiceBadges[i.status]"
+                      >{{ i.overdue ? 'Прострочено' : invoiceLabels[i.status] }}</span
+                    >
+                    <span class="mt-0.5 block text-xs text-muted">{{ invoiceNote(i) }}</span>
+                  </td>
+                  <td>
+                    <div class="flex items-center justify-end gap-1.5">
+                      @if (i.status === 'ISSUED') {
+                        <label class="sr-only" [for]="'paid-' + i.id"
+                          >Дата оплати рахунку № {{ i.number }}</label
+                        >
+                        <ui-date-input
+                          class="w-[150px]"
+                          [inputId]="'paid-' + i.id"
+                          align="right"
+                          [value]="paidDate(i)"
+                          (valueChange)="setPaidDate(i, $event)"
+                        />
+                        <ui-button
+                          variant="primary"
+                          size="sm"
+                          [busy]="busy() === i.id"
+                          (click)="markPaid(i)"
+                        >
+                          Оплачено
+                        </ui-button>
+                        <ui-button
+                          variant="ghost"
+                          size="sm"
+                          [busy]="busy() === 'send-' + i.id"
+                          [label]="'Надіслати рахунок № ' + i.number + ' керівникам компанії'"
+                          title="Надіслати керівникам компанії"
+                          (click)="sendInvoice(i)"
+                          buttonClass="px-2"
+                          icon="mail"
+                        >
+                        </ui-button>
+                        <ui-button
+                          variant="ghost"
+                          size="sm"
+                          [disabled]="!!busy()"
+                          [label]="'Скасувати рахунок № ' + i.number"
+                          title="Скасувати рахунок"
+                          (click)="cancel(i)"
+                          buttonClass="px-2"
+                          icon="x"
+                        >
+                        </ui-button>
+                      }
+                      <a
+                        uiButton="ghost"
+                        size="sm"
+                        class="px-2"
+                        [href]="pdfUrl(i.id)"
+                        download
+                        [attr.aria-label]="'Завантажити рахунок № ' + i.number"
+                        title="Завантажити PDF"
+                        ><ui-icon name="download" [size]="16"
+                      /></a>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="px-5 pb-5 text-sm text-muted">
+          {{
+            company() ? 'У компанії ще немає рахунків.' : 'Усі рахунки оплачено — чекати нічого.'
+          }}
+        </p>
+      }
+    </section>
+
+    <!-- the companies of the portal: switch one over when it works with this module only -->
+    @if (others().length) {
+      <section class="card overflow-hidden" aria-labelledby="oth-h">
+        <div class="p-5 pb-3">
+          <h2 id="oth-h" class="text-base font-semibold">Платять через портал</h2>
+          <p class="mt-0.5 text-sm text-muted">
+            Якщо компанія користується лише цим модулем і має платити тут — увімкніть оплату в
+            модулі.
+          </p>
+        </div>
+        <ul class="divide-y divide-line border-t border-line">
+          @for (c of others(); track c.legalEntityId) {
+            <li class="flex flex-wrap items-center gap-3 px-5 py-3">
+              <span class="min-w-0 flex-1">
+                <b class="block truncate text-sm font-medium">{{ c.name }}</b>
+                <span class="text-xs text-muted">ЄДРПОУ {{ c.edrpou }}</span>
+              </span>
+              <ui-button
+                size="sm"
+                [busy]="busy() === 'req-' + c.legalEntityId"
+                (click)="toggleRequired(c)"
+              >
+                Увімкнути оплату в модулі
+              </ui-button>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  }
+</div>

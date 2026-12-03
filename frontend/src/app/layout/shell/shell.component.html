@@ -1,0 +1,182 @@
+<!-- Аврора: a floating glass panel beside the page (a strip of links on a phone) -->
+<aside
+  class="ui-glass flex w-full flex-col gap-1 px-3 py-4 md:sticky md:top-3 md:m-3 md:mr-0 md:h-[calc(100dvh-1.5rem)] md:w-64 md:overflow-y-auto md:rounded-[22px] md:shadow-panel"
+  aria-label="Меню модуля"
+>
+  <div class="flex items-center gap-2.5 px-2 pb-3">
+    <app-mark />
+    <span class="min-w-0">
+      <b class="block truncate text-sm">{{ title }}</b>
+      <span class="block truncate text-xs text-muted">{{
+        session.user()?.legalEntityName ?? 'юрособу не обрано'
+      }}</span>
+    </span>
+  </div>
+  <!-- the portal and the other modules of the account — the same block in every application; only for the one
+       who came in from the portal (whoever signed in on the page of this module sees this module only) -->
+  @if (session.fromPortal()) {
+    <ui-app-switcher current="projects" class="mb-1" />
+  }
+  <p class="hidden px-3 pt-3 pb-1 text-xs font-medium text-faint md:block">Робота</p>
+  <nav class="flex gap-1 overflow-x-auto md:flex-col" aria-label="Розділи">
+    <ui-nav-item link="/" icon="folder" [exact]="true">Проєкти</ui-nav-item>
+    @if (workspace.current(); as current) {
+      <ui-nav-item [link]="['/p', current.key]" icon="board" [exact]="true" [hint]="current.key"
+        >Дошка</ui-nav-item
+      >
+    }
+    <ui-nav-item link="/workload" icon="calendar" badge="нове">Завантаження</ui-nav-item>
+    @if (canDashboard()) {
+      <ui-nav-item link="/dashboard" icon="dashboard" hint="керівник">Дашборд</ui-nav-item>
+    }
+    @if (canManageAccess()) {
+      <ui-nav-item link="/access" icon="users">Доступ</ui-nav-item>
+      <ui-nav-item link="/company" icon="building">Компанія</ui-nav-item>
+    }
+    @if (billing.required()) {
+      <ui-nav-item link="/billing" icon="file" [exact]="true" [dot]="billingDot()"
+        >Оплата</ui-nav-item
+      >
+    }
+    @if (isAdmin()) {
+      <ui-nav-item link="/billing/admin" icon="table">Оплати модуля</ui-nav-item>
+    }
+  </nav>
+  @if (starred().length) {
+    <p class="hidden px-3 pt-4 pb-1 text-xs font-medium text-faint md:block">Відмічені</p>
+    <nav class="hidden flex-col gap-0.5 md:flex" aria-label="Відмічені проєкти">
+      @for (p of starred(); track p.id) {
+        <a
+          [routerLink]="['/p', p.key]"
+          class="flex cursor-pointer items-center gap-2.5 rounded-[11px] px-3 py-1.5 text-sm text-ink no-underline hover:bg-sunken"
+        >
+          <span class="size-2.5 shrink-0 rounded-[3px]" [style.background]="p.color"></span>
+          <span class="truncate">{{ p.name }}</span>
+        </a>
+      }
+    </nav>
+  }
+  <div class="mt-2 flex flex-col gap-0.5 md:mt-auto">
+    @if (workspace.current(); as current) {
+      <a
+        [routerLink]="['/p', current.key, 'settings']"
+        routerLinkActive="!bg-brand-100 !text-brand-700 font-semibold"
+        class="flex cursor-pointer items-center gap-2.5 rounded-[11px] px-3 py-2 text-sm font-medium whitespace-nowrap text-muted no-underline hover:bg-sunken hover:text-ink"
+        ><ui-icon name="settings" [size]="17" />Налаштування проєкту</a
+      >
+    }
+    <!-- the vendor — at the foot of the menu, always in sight, and not between the page and its content -->
+    <p class="hidden border-t border-line px-3 pt-3 pb-1 text-[11.5px] text-faint md:mt-2 md:block">
+      {{ copyright }}
+    </p>
+  </div>
+</aside>
+
+<div class="flex min-w-0 flex-[999_1_560px] flex-col">
+  <header class="flex items-center justify-end gap-2 px-4 py-3 sm:px-8 md:pt-5">
+    <ui-theme-toggle />
+    <div class="relative">
+      <button
+        type="button"
+        class="grid size-9 cursor-pointer place-items-center rounded-full bg-brand-100 text-xs font-semibold text-brand-700"
+        [attr.aria-label]="initials() + ' — обліковий запис ' + (session.user()?.fullName ?? '')"
+        aria-haspopup="menu"
+        [attr.aria-expanded]="menuOpen()"
+        (click)="menuOpen.set(!menuOpen())"
+      >
+        {{ initials() }}
+      </button>
+      @if (menuOpen()) {
+        <div
+          role="menu"
+          class="absolute top-11 right-0 z-30 w-64 overflow-hidden rounded-[14px] border border-line bg-surface py-1 shadow-xl"
+        >
+          <div class="border-b border-line px-3 py-2.5">
+            <p class="truncate text-sm font-medium">{{ session.user()?.fullName }}</p>
+            <p class="truncate text-xs text-muted">{{ session.user()?.email }}</p>
+          </div>
+          <a
+            role="menuitem"
+            routerLink="/notifications"
+            class="menu-item cursor-pointer text-sm no-underline"
+            (click)="menuOpen.set(false)"
+            >Сповіщення на пошту</a
+          >
+          <a
+            role="menuitem"
+            href="/settings/profile"
+            class="menu-item cursor-pointer text-sm no-underline"
+            >Профіль і безпека (портал)</a
+          >
+          <a role="menuitem" [href]="a11yUrl" class="menu-item cursor-pointer text-sm no-underline">
+            <span class="flex-1">Доступність</span>
+            @if (a11y.changed()) {
+              <span class="badge bg-sunken text-muted">{{ a11y.changed() }}</span>
+            }
+          </a>
+          <button
+            type="button"
+            role="menuitem"
+            class="menu-item cursor-pointer text-sm"
+            (click)="session.logout()"
+          >
+            Вийти
+          </button>
+        </div>
+      }
+    </div>
+  </header>
+  @if (session.user()?.support; as support) {
+    <!-- a support access of the main administrator: the company sees it in «Доступ», he sees it here -->
+    <div
+      class="mx-4 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-warning/25 bg-warning/5 px-4 py-2.5 text-sm sm:mx-8"
+      role="status"
+    >
+      <b class="font-semibold text-warning">Сервісний доступ — лише перегляд</b>
+      @if (isAdmin()) {
+        <span class="text-muted">(у «Оплатах модуля» можна змінювати)</span>
+      }
+      <span class="text-muted">до {{ untilText(support.until) }}</span>
+      <span class="min-w-0 flex-[1_1_240px] truncate text-muted" [title]="support.reason"
+        >Підстава: {{ support.reason }}</span
+      >
+    </div>
+  }
+  @if (billingNotice(); as n) {
+    <!-- the own payment of the company: the end of the period close, an invoice waiting, a closed module -->
+    <div
+      class="mx-4 mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-4 py-2.5 text-sm sm:mx-8"
+      [class]="
+        n.tone === 'danger' ? 'border-danger/25 bg-danger/5' : 'border-warning/25 bg-warning/5'
+      "
+      role="status"
+    >
+      <ui-icon
+        [name]="n.tone === 'danger' ? 'alert' : 'clock'"
+        [size]="17"
+        [class]="n.tone === 'danger' ? 'text-danger' : 'text-warning'"
+      />
+      <span class="min-w-0 flex-[1_1_260px]">{{ n.text }}</span>
+      @if (n.action) {
+        <a uiButton="secondary" size="sm" routerLink="/billing">{{ n.action }}</a>
+      }
+    </div>
+  }
+  <main id="main" tabindex="-1" class="min-w-0 flex-1 px-4 pb-12 outline-none sm:px-8">
+    <router-outlet />
+  </main>
+  <footer class="px-4 pb-6 text-center text-xs text-muted md:hidden">{{ copyright }}</footer>
+</div>
+
+@defer (when issueCreate.request()) {
+  @if (issueCreate.request()) {
+    <app-issue-create />
+  }
+}
+
+<ui-idle-host
+  appTitle="Керування проєктами"
+  [leaving]="session.fromPortal() ? 'Повертаємо на портал…' : 'Відкриваємо вхід…'"
+  [href]="session.fromPortal() ? '/' : moduleLogin"
+  [linkText]="session.fromPortal() ? 'Перейти на портал' : 'Увійти знову'"
+/>

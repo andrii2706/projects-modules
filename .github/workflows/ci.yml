@@ -1,0 +1,81 @@
+# «Керування проєктами»: every pull request — the API, the pages, nginx and the images. Deploy — deploy.yml.
+name: CI
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  # @mr/ui — the private package from GitHub Packages (read with GITHUB_TOKEN)
+  packages: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: API
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run lint
+      # the e2e tests use the Postgres above (a database of their own, dropped before the run)
+      - run: npm test
+      - run: npm run build
+      - name: Вразливості в залежностях
+        run: npm audit --omit=dev --audit-level=high
+
+  frontend:
+    name: Сторінки
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: npm run format:check
+      - run: npm run test:ci
+      - run: npm run build
+
+  images:
+    name: Образи збираються
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t projects-api ./backend
+      - run: docker build --secret id=npm_token,env=NODE_AUTH_TOKEN -t projects-web ./frontend
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: nginx — конфігурація валідна
+        run: |
+          docker build -t projects-gateway ./gateway
+          docker run --rm -e PROJECTS_WEB=127.0.0.1:4000 -e PROJECTS_API=127.0.0.1:3000 projects-gateway sh -c '/docker-entrypoint.d/20-envsubst-on-templates.sh >/dev/null && nginx -t'

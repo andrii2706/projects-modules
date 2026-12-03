@@ -1,0 +1,203 @@
+<div class="mx-auto flex max-w-[1180px] flex-col gap-5 pt-4">
+  <div>
+    <h1 class="text-[26px] font-semibold">Доступ</h1>
+    <p class="mt-1 max-w-[65ch] text-[15px] text-muted">
+      Хто з компанії працює в модулі. Заходять лише ті, кого запросили тут, — роль задаєте ви.
+    </p>
+  </div>
+
+  @if (!allowed()) {
+    <ui-alert tone="warning" heading="Доступом керує керівник компанії">
+      Цю сторінку бачать директор і адміністратор юрособи.
+    </ui-alert>
+  } @else if (loading()) {
+    <ui-page-loader label="Відкриваємо доступ до модуля…" />
+  } @else if (access.error()) {
+    <div class="card p-5" role="alert">
+      <p class="text-sm">Не вдалося завантажити доступ.</p>
+      <ui-button class="mt-3" (click)="access.reload()"> Спробувати ще раз </ui-button>
+    </div>
+  } @else if (access.hasValue()) {
+    <section class="card p-5" aria-labelledby="invite-title">
+      <h2 id="invite-title" class="text-base font-semibold">Запросити людину</h2>
+      <p class="mt-1 text-sm text-muted">
+        На email прийде лист із посиланням: людина задасть пароль і ввійде. Якщо компанія працює
+        через портал — вкажіть той email, з яким людина входить на портал, і вона зможе відкрити
+        модуль звідти. Запрошення чекає {{ days }} днів.
+      </p>
+      <form class="mt-4 flex flex-wrap items-start gap-3" (submit)="invite($event)" novalidate>
+        <div class="min-w-[240px] flex-[2_1_280px]">
+          <label class="label" for="invite-email">Email</label>
+          <input
+            id="invite-email"
+            class="input h-10"
+            type="email"
+            autocomplete="off"
+            placeholder="name@company.ua"
+            [value]="form().email"
+            [attr.aria-invalid]="!!errors()['email']"
+            [attr.aria-describedby]="errors()['email'] ? 'invite-email-error' : null"
+            (input)="setEmail($event)"
+          />
+          @if (errors()['email']) {
+            <p id="invite-email-error" class="mt-1 text-xs text-danger">{{ errors()['email'] }}</p>
+          }
+        </div>
+        <div class="min-w-[200px] flex-[1_1_200px]">
+          <label class="label" for="invite-role">Роль</label>
+          <ui-select
+            inputId="invite-role"
+            title="Роль"
+            [options]="roles"
+            [value]="form().role"
+            [invalid]="!!errors()['role']"
+            [minPanelWidth]="320"
+            (picked)="setRole($any($event))"
+          />
+          @if (errors()['role']) {
+            <p class="mt-1 text-xs text-danger">{{ errors()['role'] }}</p>
+          }
+        </div>
+        <div class="pt-[26px]">
+          <ui-button variant="primary" type="submit" [busy]="inviting()" buttonClass="h-10">
+            Запросити
+          </ui-button>
+        </div>
+      </form>
+      @if (formError()) {
+        <ui-alert class="mt-3">{{ formError() }}</ui-alert>
+      }
+    </section>
+
+    <section class="flex flex-col gap-2" aria-labelledby="accounts-title">
+      <h2 id="accounts-title" class="text-base font-semibold">Люди в модулі</h2>
+      <div class="card overflow-x-auto">
+        <table class="table-base min-w-[720px]">
+          <thead>
+            <tr>
+              <th scope="col" class="!px-4">Людина</th>
+              <th scope="col">Роль</th>
+              <th scope="col">Останній вхід</th>
+              <th scope="col"><span class="sr-only">Дії</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (a of access.value().accounts; track a.id) {
+              <tr [class.opacity-60]="!a.isActive">
+                <td class="!px-4">
+                  <b class="block font-semibold">{{ a.fullName }}</b>
+                  <span class="text-xs text-muted">{{ a.email }}</span>
+                </td>
+                <td>
+                  @if (a.self || !a.isActive) {
+                    {{ roleLabel(a.role) }}
+                    @if (a.self) {
+                      <span class="badge ml-1 bg-sunken text-muted">це ви</span>
+                    }
+                  } @else {
+                    <ui-select
+                      class="block max-w-[230px]"
+                      size="sm"
+                      [inputId]="'role-' + a.id"
+                      [ariaLabel]="'Роль: ' + a.fullName"
+                      title="Роль"
+                      [options]="roles"
+                      [value]="a.role"
+                      [disabled]="busyId() === a.id"
+                      [minPanelWidth]="320"
+                      (picked)="changeRole(a, $any($event))"
+                    />
+                  }
+                </td>
+                <td class="whitespace-nowrap">{{ whenText(a.lastSeenAt) }}</td>
+                <td class="text-right">
+                  @if (!a.self) {
+                    <ui-button
+                      size="sm"
+                      [variant]="a.isActive ? 'danger' : 'secondary'"
+                      [busy]="busyId() === a.id"
+                      (click)="toggle(a)"
+                    >
+                      {{ a.isActive ? 'Вимкнути доступ' : 'Увімкнути доступ' }}
+                    </ui-button>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="4" class="!px-4 py-6 text-muted">Поки нікого.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    @if (access.value().invitations.length) {
+      <section class="flex flex-col gap-2" aria-labelledby="invitations-title">
+        <h2 id="invitations-title" class="text-base font-semibold">Чекають першого входу</h2>
+        <div class="card overflow-x-auto">
+          <table class="table-base min-w-[620px]">
+            <thead>
+              <tr>
+                <th scope="col" class="!px-4">Email</th>
+                <th scope="col">Роль</th>
+                <th scope="col">Чекає до</th>
+                <th scope="col"><span class="sr-only">Дії</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (i of access.value().invitations; track i.id) {
+                <tr>
+                  <td class="!px-4">{{ i.email }}</td>
+                  <td>{{ roleLabel(i.role) }}</td>
+                  <td class="whitespace-nowrap">{{ whenText(i.expiresAt) }}</td>
+                  <td class="text-right">
+                    <ui-button
+                      variant="ghost"
+                      size="sm"
+                      [busy]="busyId() === i.id"
+                      (click)="revoke(i)"
+                    >
+                      Скасувати
+                    </ui-button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    <section class="flex flex-col gap-2" aria-labelledby="support-title">
+      <h2 id="support-title" class="text-base font-semibold">Сервісний доступ</h2>
+      <p class="max-w-[65ch] text-sm text-muted">
+        Головний адміністратор системи може переглянути дані компанії, коли ви звертаєтеся по
+        допомогу: лише перегляд, не довше години, завжди з підставою. Кожен такий вхід — тут.
+      </p>
+      <div class="card overflow-x-auto">
+        <table class="table-base min-w-[560px]">
+          <thead>
+            <tr>
+              <th scope="col" class="!px-4">Коли</th>
+              <th scope="col">Підстава</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (v of access.value().support; track v.at) {
+              <tr>
+                <td class="!px-4 whitespace-nowrap">{{ whenText(v.at) }}</td>
+                <td>{{ v.reason }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="2" class="!px-4 py-6 text-muted">Жодного разу.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+</div>

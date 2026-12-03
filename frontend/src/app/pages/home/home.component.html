@@ -1,0 +1,312 @@
+<div class="flex flex-col gap-6">
+  @if (askIndustry()) {
+    <div
+      class="flex flex-wrap items-center gap-3 rounded-xl border border-brand-200 bg-brand-100/50 px-4 py-3"
+      role="status"
+    >
+      <p class="min-w-0 flex-[1_1_320px] text-sm">
+        <b>Як працює ваша компанія?</b> Оберіть галузь — назви, шаблони й підказки модуля
+        підлаштуються під вашу роботу (наприклад, без ІТ-термінів для аудиту чи юристів).
+      </p>
+      <a uiButton="primary" size="sm" routerLink="/company">Обрати</a>
+    </div>
+  }
+  <div class="flex flex-wrap items-end gap-3.5">
+    <div class="min-w-0 flex-[1_1_320px]">
+      <h1 class="text-[26px] font-semibold">Проєкти</h1>
+      @if (all.value()) {
+        <p class="mt-1 text-sm text-muted">
+          {{ plural(counts().total, ['проєкт', 'проєкти', 'проєктів']) }} · {{ kindsText() }}
+        </p>
+      }
+    </div>
+    <label class="relative flex min-w-0 flex-[0_1_280px] items-center">
+      <span class="sr-only">Пошук проєктів</span>
+      <svg
+        class="pointer-events-none absolute left-3 text-muted"
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        aria-hidden="true"
+      >
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.5-3.5" />
+      </svg>
+      <input
+        type="search"
+        class="input pl-9"
+        placeholder="Пошук проєктів і дошок"
+        [value]="search()"
+        (input)="search.set($any($event.target).value)"
+      />
+    </label>
+    <a uiButton="primary" class="gap-1.5" routerLink="/new"
+      ><ui-icon name="plus" [size]="18" [stroke]="2.5" />Створити проєкт</a
+    >
+  </div>
+
+  @if (error()) {
+    <p class="rounded-xl bg-danger/5 px-4 py-3 text-sm text-danger" role="alert">{{ error() }}</p>
+  }
+
+  @if (home.value(); as h) {
+    @if (h.recent.length) {
+      <section aria-labelledby="recent-h">
+        <div class="mb-2.5 flex items-baseline gap-2.5">
+          <h2 id="recent-h" class="text-[15px] font-semibold">Нещодавні дошки</h2>
+          <span class="text-[13px] text-muted">відмічені зірочкою — завжди в меню зліва</span>
+        </div>
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
+          @for (b of h.recent; track b.id) {
+            <a
+              [routerLink]="['/p', b.key]"
+              class="flex h-[104px] flex-col justify-between rounded-xl p-3.5 text-white no-underline hover:opacity-95"
+              [style.background]="b.color"
+            >
+              <span class="flex items-start gap-2">
+                <b class="text-[15px] leading-tight">{{ b.name }}</b>
+                <button
+                  type="button"
+                  class="ml-auto cursor-pointer rounded px-1 text-[15px] leading-none text-white"
+                  [class.opacity-40]="!b.starred"
+                  [attr.aria-pressed]="b.starred"
+                  [attr.aria-label]="b.starred ? 'Зняти зірочку' : 'Відмітити зірочкою'"
+                  (click)="toggleStar(b, $event)"
+                >
+                  ★
+                </button>
+              </span>
+              <span class="text-xs opacity-85"
+                >{{ typeLabels()[b.type] }} ·
+                {{
+                  plural(b.openIssues, ['відкрита задача', 'відкриті задачі', 'відкритих задач'])
+                }}</span
+              >
+            </a>
+          }
+          <a
+            routerLink="/new"
+            class="grid h-[104px] place-items-center rounded-xl border border-dashed border-line-strong bg-sunken/60 text-sm text-muted no-underline hover:text-ink"
+            ><span class="flex items-center gap-1.5"
+              ><ui-icon name="plus" [size]="16" [stroke]="2.25" />Нова дошка</span
+            ></a
+          >
+        </div>
+      </section>
+    }
+  }
+
+  <section class="card overflow-x-auto" aria-labelledby="all-h">
+    <div class="flex flex-wrap items-center gap-2.5 border-b border-line px-4.5 py-3.5">
+      <h2 id="all-h" class="text-[15px] font-semibold">Усі проєкти</h2>
+      <div class="ml-auto flex flex-wrap gap-1.5 text-[13px]" role="group" aria-label="Тип">
+        @for (t of typeChips(); track t.id) {
+          <ui-chip [pressed]="type() === t.id" (click)="type.set(t.id)">
+            {{ t.label }}
+          </ui-chip>
+        }
+        @if (counts().archived) {
+          <ui-chip [pressed]="showArchived()" (click)="showArchived.set(!showArchived())">
+            {{ showArchived() ? 'Сховати архів' : 'Архів · ' + counts().archived }}
+          </ui-chip>
+        }
+      </div>
+    </div>
+    @if (all.isLoading() && !all.value()) {
+      <div class="px-4.5 py-5" aria-busy="true">
+        <span class="ui-sr-only">Завантажуємо проєкти</span>
+        <ui-skeleton-list [rows]="4" [lines]="1" />
+      </div>
+    } @else if (all.error()) {
+      <p class="px-4.5 py-8 text-sm text-danger">{{ apiText(all.error()) }}</p>
+    } @else if (!projects().length) {
+      <div class="px-4.5 py-10 text-center">
+        <p class="text-sm text-muted">
+          {{ (all.value() ?? []).length ? 'Нічого не знайдено' : 'Ще немає жодного проєкту' }}
+        </p>
+        @if (!(all.value() ?? []).length) {
+          <p class="mx-auto mt-3 max-w-[60ch] text-[13px] text-muted">{{ words().projectIs }}</p>
+          <p class="mx-auto mt-1 max-w-[60ch] text-[13px] text-muted">
+            Наприклад: {{ words().examples.join(' · ') }}.
+          </p>
+          <a uiButton="primary" class="mt-4" routerLink="/new">Створити перший проєкт</a>
+        }
+      </div>
+    } @else {
+      <table class="table-base min-w-[900px]">
+        <thead>
+          <tr>
+            <th class="w-8"><span class="sr-only">Відмічено</span></th>
+            <th>Назва</th>
+            <th>Ключ</th>
+            <th>Тип</th>
+            <th>Керівник</th>
+            <th>Відкриті задачі</th>
+            <th>У роботі / {{ words().points ? 'WIP' : 'ліміт' }}</th>
+            <th>Дедлайн</th>
+            <th>Готово</th>
+            <th>Оновлено</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of projects(); track p.id) {
+            <tr>
+              <td>
+                <button
+                  type="button"
+                  class="cursor-pointer text-warning"
+                  [class.opacity-25]="!p.starred"
+                  [attr.aria-pressed]="p.starred"
+                  [attr.aria-label]="(p.starred ? 'Зняти зірочку: ' : 'Відмітити: ') + p.name"
+                  (click)="toggleStar(p, $event)"
+                >
+                  ★
+                </button>
+              </td>
+              <td>
+                <a
+                  [routerLink]="['/p', p.key]"
+                  class="flex items-center gap-2.5 font-semibold text-ink no-underline hover:underline"
+                >
+                  <span class="size-[22px] shrink-0 rounded-md" [style.background]="p.color"></span>
+                  {{ p.name }}
+                  @if (p.archived) {
+                    <span class="badge bg-sunken text-muted">архів</span>
+                  }
+                </a>
+              </td>
+              <td class="font-mono text-[13px]">{{ p.key }}</td>
+              <td>
+                <span class="badge bg-sunken">{{ typeLabels()[p.type] }}</span>
+              </td>
+              <td>{{ p.lead?.fullName ?? '—' }}</td>
+              <td class="font-mono text-[13px]">{{ p.openIssues }}</td>
+              <td class="text-ink">{{ progressText(p) }}</td>
+              <td class="whitespace-nowrap">
+                @if (p.deadlineDate) {
+                  <span class="block text-[13px] tabular-nums">{{
+                    dateTimeText(p.deadlineDate, p.deadlineTime)
+                  }}</span>
+                }
+                @if (deadlineOf(p); as d) {
+                  <span
+                    class="badge mt-0.5 text-[11px]"
+                    [class]="
+                      d.tone === 'late'
+                        ? 'bg-danger/10 font-semibold text-danger'
+                        : d.tone === 'soon'
+                          ? 'bg-warning/10 font-semibold text-warning'
+                          : d.tone === 'ok'
+                            ? 'bg-sunken text-ink'
+                            : 'text-muted'
+                    "
+                    >{{ d.text }}</span
+                  >
+                }
+              </td>
+              <td>
+                <span class="flex items-center gap-2">
+                  <span
+                    class="h-2 w-20 overflow-hidden rounded-full bg-sunken"
+                    role="progressbar"
+                    [attr.aria-valuenow]="p.progress"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    [attr.aria-label]="'Готово ' + p.name"
+                  >
+                    <span
+                      class="block h-full"
+                      [style.width.%]="p.progress"
+                      [style.background]="p.color"
+                    ></span>
+                  </span>
+                  <span class="text-xs text-muted tabular-nums">{{ p.progress }}%</span>
+                </span>
+              </td>
+              <td class="text-muted">{{ relativeTime(p.updatedAt) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </section>
+
+  @if (home.value(); as h) {
+    <div class="flex flex-wrap gap-4.5">
+      <section class="card min-w-0 flex-[1_1_420px] px-4.5 py-4" aria-labelledby="mine-h">
+        <div class="mb-2 flex items-baseline gap-2.5">
+          <h2 id="mine-h" class="text-[15px] font-semibold">Мені призначено</h2>
+          <span class="text-[13px] text-muted">{{
+            plural(h.assignedTotal, ['відкрита', 'відкриті', 'відкритих'])
+          }}</span>
+        </div>
+        @for (m of h.assigned; track m.key) {
+          <a
+            [routerLink]="['/i', m.key]"
+            class="flex items-center gap-2.5 border-t border-sunken py-2 text-sm text-ink no-underline hover:bg-brand-50/50"
+          >
+            <app-type-icon [type]="m.type" />
+            <span class="shrink-0 font-mono text-xs text-muted">{{ m.key }}</span>
+            <span class="min-w-0 flex-1 truncate">{{ m.title }}</span>
+            <span class="badge" [class]="chips[m.category]">{{ m.status }}</span>
+            @if (m.dueDate) {
+              <span
+                class="shrink-0 text-xs"
+                [class.text-danger]="dueState(m.dueDate, today) === 'late'"
+                [class.text-muted]="dueState(m.dueDate, today) !== 'late'"
+                >{{ shortDate(m.dueDate) }}</span
+              >
+            }
+          </a>
+        } @empty {
+          <p class="border-t border-sunken py-4 text-sm text-muted">
+            Відкритих задач на вас немає.
+          </p>
+        }
+      </section>
+
+      <section class="card min-w-0 flex-[1_1_320px] px-4.5 py-4" aria-labelledby="act-h">
+        <h2 id="act-h" class="mb-2 text-[15px] font-semibold">Сповіщення</h2>
+        @for (a of h.activity; track a.id) {
+          <a
+            [routerLink]="['/i', a.issueKey]"
+            class="flex gap-2.5 border-t border-sunken py-2 text-[13px] text-ink no-underline hover:bg-brand-50/50"
+          >
+            <ui-avatar [name]="a.actor?.fullName ?? 'Автоматизація'" [size]="26" />
+            <span class="min-w-0">
+              <span
+                >{{ a.actor?.fullName ?? 'Хтось' }} {{ eventText(a) }} ·
+                <span class="font-mono text-xs">{{ a.issueKey }}</span></span
+              ><br />
+              <span class="text-muted">{{ relativeTime(a.at) }}</span>
+            </span>
+          </a>
+        } @empty {
+          <p class="border-t border-sunken py-4 text-sm text-muted">
+            Тут з’явиться, що колеги роблять із вашими задачами.
+          </p>
+        }
+      </section>
+    </div>
+  }
+
+  <section aria-labelledby="tpl-h">
+    <h2 id="tpl-h" class="mb-2.5 text-[15px] font-semibold">Створити з шаблону</h2>
+    <div class="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-3">
+      @for (t of templates(); track t.id) {
+        <a
+          routerLink="/new"
+          [queryParams]="{ template: t.id }"
+          class="card block px-4 py-3.5 text-ink no-underline hover:border-brand-200"
+        >
+          <span class="mb-2.5 block h-1.5 w-10 rounded" [style.background]="t.color"></span>
+          <b class="mb-1 block text-sm">{{ t.name }}</b>
+          <span class="text-[13px] text-muted">{{ t.description }}</span>
+        </a>
+      }
+    </div>
+  </section>
+</div>

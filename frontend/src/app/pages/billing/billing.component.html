@@ -1,0 +1,300 @@
+<div class="mx-auto flex max-w-[980px] flex-col gap-5 pt-4">
+  <div>
+    <h1 class="ui-title text-[26px]">Оплата</h1>
+    <p class="mt-1 max-w-[65ch] text-[15px] text-muted">
+      Стан доступу до «Керування проєктами», тариф і рахунки вашої компанії.
+    </p>
+  </div>
+
+  @if (loading()) {
+    <ui-page-loader label="Відкриваємо оплату…" />
+  } @else if (billing.error()) {
+    <div class="card p-5" role="alert">
+      <p class="text-sm">Не вдалося завантажити оплату.</p>
+      <ui-button class="mt-3" (click)="billing.reload()"> Спробувати ще раз </ui-button>
+    </div>
+  } @else if (view(); as v) {
+    @if (!v.required) {
+      <section class="card flex gap-4 p-5" aria-labelledby="portal-h">
+        <span class="grid size-10 shrink-0 place-items-center rounded-full bg-ok/12 text-ok">
+          <ui-icon name="check" [size]="20" />
+        </span>
+        <div class="min-w-0">
+          <h2 id="portal-h" class="text-base font-semibold">Тут оплачувати нічого не потрібно</h2>
+          <p class="mt-1 max-w-[65ch] text-sm text-muted">
+            Ваша компанія оплачує модуль через портал «Облік персоналу» або за окремим договором.
+            @if (session.fromPortal()) {
+              Рахунки й строки — на порталі, у розділі «Підписки й рахунки».
+            }
+          </p>
+          @if (session.fromPortal()) {
+            <a uiButton="secondary" class="mt-3" href="/settings/billing"
+              >Відкрити «Підписки й рахунки»</a
+            >
+          }
+        </div>
+      </section>
+    } @else {
+      <!-- where the payment stands: the first thing on the page -->
+      <section class="card p-5" aria-labelledby="state-h">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="min-w-0">
+            <h2 id="state-h" class="text-sm font-medium text-muted">Стан доступу</h2>
+            <p class="mt-2 flex flex-wrap items-center gap-2">
+              <span
+                class="badge h-auto px-2.5 py-1 text-sm font-semibold"
+                [class]="stateBadges[v.state]"
+                >{{ stateLabels[v.state] }}</span
+              >
+              @if (v.plan) {
+                <span class="text-sm text-muted">тариф «{{ planLabels[v.plan] }}»</span>
+              }
+            </p>
+            @switch (v.state) {
+              @case ('NONE') {
+                <p class="mt-3 max-w-[60ch] text-[15px]">
+                  Оберіть тариф — модуль відкриється на пробний період, а рахунок прийде одразу.
+                </p>
+              }
+              @case ('TRIAL') {
+                <p class="mt-3 text-[15px]">
+                  Безкоштовно до <b>{{ uaDate(v.trialUntil) }}</b>
+                  @if (v.daysLeft !== null) {
+                    <span class="text-muted"> · ще {{ daysText(v.daysLeft) }}</span>
+                  }
+                </p>
+              }
+              @case ('ACTIVE') {
+                <p class="mt-3 text-[15px]">
+                  Оплачено до <b>{{ uaDate(until()) }}</b> включно
+                  @if (v.daysLeft !== null) {
+                    <span class="text-muted"> · ще {{ daysText(v.daysLeft) }}</span>
+                  }
+                </p>
+              }
+              @case ('EXPIRED') {
+                <p class="mt-3 max-w-[60ch] text-[15px]">
+                  Оплачений строк закінчився
+                  @if (until()) {
+                    {{ uaDate(until()) }}
+                  }
+                  — модуль призупинено до оплати. Дані компанії збережено.
+                </p>
+              }
+            }
+          </div>
+          @if (v.paidUntil && v.state !== 'ACTIVE') {
+            <p class="text-sm text-muted">Востаннє оплачено до {{ uaDate(v.paidUntil) }}</p>
+          }
+        </div>
+        @if (!v.enforced) {
+          <p class="mt-4 rounded-lg bg-sunken px-3 py-2 text-xs text-muted">
+            Локальний запуск: оплата лише показується й не закриває модуль.
+          </p>
+        }
+      </section>
+
+      @if (!v.canManage) {
+        <ui-alert tone="warning" heading="Оплатою керує керівник компанії">
+          Тариф, рахунки й оплату бачать директор і адміністратор юрособи.
+          @if (v.state === 'EXPIRED' || v.state === 'NONE') {
+            Зверніться до них, щоб відновити роботу модуля.
+          }
+        </ui-alert>
+      } @else {
+        @if (open(); as inv) {
+          <!-- the invoice to pay now -->
+          <section
+            class="card flex flex-wrap items-center gap-4 p-5"
+            [class.border-danger]="inv.overdue"
+            aria-labelledby="open-h"
+          >
+            <span
+              class="grid size-10 shrink-0 place-items-center rounded-full"
+              [class]="inv.overdue ? 'bg-danger/12 text-danger' : 'bg-warning/12 text-warning'"
+            >
+              <ui-icon [name]="inv.overdue ? 'alert' : 'clock'" [size]="20" />
+            </span>
+            <div class="min-w-0 flex-[1_1_320px]">
+              <h2 id="open-h" class="text-base font-semibold">
+                Рахунок № {{ inv.number }} на {{ formatUah(inv.total) }}
+              </h2>
+              <p class="mt-0.5 text-sm" [class]="inv.overdue ? 'text-danger' : 'text-muted'">
+                {{ invoiceNote(inv) }} · період {{ uaDate(inv.periodFrom) }} –
+                {{ uaDate(inv.periodTo) }}
+              </p>
+              <p class="mt-1 text-xs text-muted">
+                Оплатіть за реквізитами з рахунку й вкажіть його номер у призначенні платежу.
+                {{ v.bankAuto ? bankAutoText : bankManualText }}
+              </p>
+            </div>
+            <a uiButton="primary" [href]="pdfUrl(inv.id)" download
+              ><ui-icon name="download" [size]="16" />Завантажити рахунок</a
+            >
+            <!-- the invoice by mail: to the accountant who pays, or (empty) to the heads of the company -->
+            <form
+              class="flex w-full flex-wrap items-end gap-2 border-t border-line pt-4"
+              (submit)="send(inv.id, $event)"
+              novalidate
+            >
+              <div class="min-w-[220px] flex-[1_1_260px]">
+                <label class="label" for="send-to">Надіслати рахунок на пошту</label>
+                <input
+                  id="send-to"
+                  class="input h-10"
+                  type="email"
+                  autocomplete="email"
+                  placeholder="бухгалтер@компанія.ua — або порожньо, керівникам"
+                  [value]="sendTo()"
+                  (input)="sendTo.set($any($event.target).value)"
+                />
+              </div>
+              <ui-button type="submit" [busy]="sending()" icon="mail">Надіслати </ui-button>
+              @if (inv.sentAt) {
+                <span class="pb-2.5 text-xs text-muted">надіслано {{ sentText(inv.sentAt) }}</span>
+              }
+            </form>
+          </section>
+        }
+
+        @if (!v.sellerReady) {
+          <ui-alert tone="warning" heading="Рахунки ще готуються">
+            Продавець заповнює реквізити — рахунок з’явиться тут, щойно вони будуть. Модуль тим
+            часом працює.
+          </ui-alert>
+        }
+
+        <section aria-labelledby="plans-h">
+          <h2 id="plans-h" class="text-base font-semibold">Тариф</h2>
+          <div class="mt-3 grid gap-3 md:grid-cols-3">
+            @for (p of v.plans; track p.plan) {
+              <div
+                class="card flex flex-col p-5"
+                [class]="v.plan === p.plan ? 'border-brand-600 ring-1 ring-brand-600' : ''"
+              >
+                <div class="flex items-baseline justify-between gap-3">
+                  <b class="text-[15px]">{{ p.label }}</b>
+                  @if (v.plan === p.plan) {
+                    <span class="badge bg-brand-100 text-brand-800">ваш тариф</span>
+                  }
+                </div>
+                <p class="mt-2">
+                  @if (p.price !== null) {
+                    <span class="ui-title text-2xl">{{ formatUah(p.price) }}</span>
+                    <span class="text-sm text-muted"> {{ p.period }}</span>
+                  } @else if (p.plan === 'ENTERPRISE') {
+                    <span class="ui-title text-2xl">Індивідуально</span>
+                  } @else {
+                    <span class="text-sm text-muted">Ціну ще не встановлено</span>
+                  }
+                </p>
+                <p class="mt-2 flex-1 text-sm text-muted">{{ p.description }}</p>
+                @if (p.plan === 'ENTERPRISE') {
+                  @if (v.enterpriseRequestedAt) {
+                    <p class="mt-4 rounded-lg bg-sunken px-3 py-2 text-sm">
+                      Заявку надіслано {{ sentText(v.enterpriseRequestedAt) }} — адміністратор
+                      зв’яжеться й виставить рахунок.
+                    </p>
+                  } @else {
+                    <label class="label mt-4" for="ent-note">Що потрібно (необов’язково)</label>
+                    <textarea
+                      id="ent-note"
+                      class="input min-h-16 py-2"
+                      maxlength="1000"
+                      placeholder="Кількість юросіб і людей, строк, побажання"
+                      [value]="enterpriseNote()"
+                      (input)="enterpriseNote.set($any($event.target).value)"
+                    ></textarea>
+                  }
+                }
+                <ui-button
+                  class="mt-4 self-start"
+                  [variant]="v.plan === p.plan ? 'secondary' : 'primary'"
+                  [disabled]="planDisabled(p)"
+                  [busy]="busy() === p.plan"
+                  (click)="choose(p)"
+                >
+                  {{ planAction(p) }}
+                </ui-button>
+              </div>
+            }
+          </div>
+        </section>
+
+        @if (error()) {
+          <ui-alert>{{ error() }}</ui-alert>
+        }
+
+        <section class="card overflow-hidden" aria-labelledby="inv-h">
+          <div class="flex flex-wrap items-center justify-between gap-3 p-5 pb-3">
+            <div>
+              <h2 id="inv-h" class="text-base font-semibold">Рахунки</h2>
+              <p class="mt-0.5 max-w-[70ch] text-sm text-muted">
+                {{ v.bankAuto ? bankAutoText : bankManualText }} За тиждень до кінця оплаченого
+                строку рахунок на наступний період прийде на пошту сам.
+              </p>
+            </div>
+            @if (v.plan && !open() && v.sellerReady) {
+              <ui-button [busy]="busy() === 'renew'" (click)="renew()">
+                Рахунок на наступний період
+              </ui-button>
+            }
+          </div>
+          @if (v.invoices.length) {
+            <div class="overflow-x-auto">
+              <table class="table-base min-w-[640px]">
+                <thead>
+                  <tr>
+                    <th scope="col" class="!px-5">Рахунок</th>
+                    <th scope="col">Період</th>
+                    <th scope="col" class="text-right">Сума</th>
+                    <th scope="col">Статус</th>
+                    <th scope="col"><span class="sr-only">Файл</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (i of v.invoices; track i.id) {
+                    <tr>
+                      <td class="!px-5">
+                        <b class="font-medium whitespace-nowrap tabular-nums">№ {{ i.number }}</b>
+                        <span class="block text-xs text-muted">від {{ uaDate(i.issuedAt) }}</span>
+                      </td>
+                      <td class="text-sm whitespace-nowrap tabular-nums">
+                        {{ uaDate(i.periodFrom) }} – {{ uaDate(i.periodTo) }}
+                      </td>
+                      <td class="text-right font-medium whitespace-nowrap tabular-nums">
+                        {{ formatUah(i.total) }}
+                      </td>
+                      <td>
+                        <span
+                          class="badge"
+                          [class]="i.overdue ? 'bg-danger/12 text-danger' : invoiceBadges[i.status]"
+                          >{{ i.overdue ? 'Прострочено' : invoiceLabels[i.status] }}</span
+                        >
+                        <span class="mt-0.5 block text-xs text-muted">{{ invoiceNote(i) }}</span>
+                      </td>
+                      <td class="text-right">
+                        <a
+                          uiButton="ghost"
+                          size="sm"
+                          [href]="pdfUrl(i.id)"
+                          download
+                          [attr.aria-label]="'Завантажити рахунок № ' + i.number"
+                          ><ui-icon name="download" [size]="15" />PDF</a
+                        >
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <p class="px-5 pb-5 text-sm text-muted">
+              Рахунків ще немає — перший прийде, щойно ви оберете тариф.
+            </p>
+          }
+        </section>
+      }
+    }
+  }
+</div>

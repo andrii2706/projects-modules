@@ -1,0 +1,134 @@
+<app-auth-card heading="Реєстрація компанії" [wide]="true">
+  @if (sent()) {
+    <ui-alert class="mt-6" tone="warning" heading="Перевірте пошту">{{ sent() }}</ui-alert>
+    <p class="mt-4 text-[14px] text-muted">
+      Лист прийде на <b class="text-ink">{{ email() }}</b>. Посилання діє добу. Немає листа —
+      перевірте «Спам».
+    </p>
+    <ui-button class="mt-4" (click)="sent.set('')"> Зареєструватися ще раз </ui-button>
+  } @else {
+    <p class="mt-2 text-[15px] text-muted">
+      Ви станете керівником компанії в модулі й запросите колег. Компанія з’явиться, щойно ви
+      підтвердите email.
+    </p>
+    <form class="mt-7 grid gap-5" (submit)="submit($event)" novalidate>
+      <div class="grid gap-5 sm:grid-cols-[1fr_170px]">
+        <div class="min-w-0">
+          <label class="label" for="su-company">Назва компанії</label>
+          <input
+            id="su-company"
+            class="input h-11"
+            autocomplete="organization"
+            maxlength="300"
+            [value]="companyName()"
+            (input)="companyName.set($any($event.target).value)"
+            [attr.aria-invalid]="touched() && !!problems().companyName"
+          />
+          @if (touched() && problems().companyName) {
+            <p class="mt-1.5 text-[13px] text-danger">{{ problems().companyName }}</p>
+          }
+        </div>
+        <div>
+          <label class="label" for="su-code">ЄДРПОУ</label>
+          <input
+            id="su-code"
+            class="input h-11 font-mono"
+            inputmode="numeric"
+            maxlength="10"
+            placeholder="12345678"
+            [value]="edrpou()"
+            (input)="edrpou.set($any($event.target).value)"
+            [attr.aria-invalid]="touched() && !!problems().edrpou"
+          />
+          @if (touched() && problems().edrpou) {
+            <p class="mt-1.5 text-[13px] text-danger">{{ problems().edrpou }}</p>
+          }
+        </div>
+      </div>
+      <div>
+        <label class="label" for="su-name">Прізвище та ім’я</label>
+        <input
+          id="su-name"
+          class="input h-11"
+          autocomplete="name"
+          maxlength="200"
+          [value]="fullName()"
+          (input)="fullName.set($any($event.target).value)"
+          [attr.aria-invalid]="touched() && !!problems().fullName"
+        />
+        @if (touched() && problems().fullName) {
+          <p class="mt-1.5 text-[13px] text-danger">{{ problems().fullName }}</p>
+        }
+      </div>
+      <div>
+        <label class="label" for="su-email">Робочий email</label>
+        <input
+          id="su-email"
+          class="input h-11"
+          type="email"
+          autocomplete="email"
+          inputmode="email"
+          placeholder="name@company.ua"
+          maxlength="200"
+          [value]="email()"
+          (input)="email.set($any($event.target).value)"
+          [attr.aria-invalid]="touched() && !!problems().email"
+        />
+        @if (touched() && problems().email) {
+          <p class="mt-1.5 text-[13px] text-danger">{{ problems().email }}</p>
+        }
+      </div>
+      <div class="grid gap-5 sm:grid-cols-2">
+        <div>
+          <label class="label" for="su-password">Пароль</label>
+          <input
+            id="su-password"
+            class="input h-11"
+            type="password"
+            autocomplete="new-password"
+            maxlength="200"
+            aria-describedby="su-rule"
+            [value]="password()"
+            (input)="password.set($any($event.target).value)"
+            [attr.aria-invalid]="touched() && !!problems().password"
+          />
+        </div>
+        <div>
+          <label class="label" for="su-repeat">Ще раз</label>
+          <input
+            id="su-repeat"
+            class="input h-11"
+            type="password"
+            autocomplete="new-password"
+            maxlength="200"
+            [value]="repeat()"
+            (input)="repeat.set($any($event.target).value)"
+          />
+        </div>
+        <p
+          id="su-rule"
+          class="-mt-3 text-[13px] sm:col-span-2"
+          [class]="touched() && problems().password ? 'text-danger' : 'text-muted'"
+        >
+          {{ touched() && problems().password ? problems().password : rule }}
+        </p>
+      </div>
+      @if (error()) {
+        <ui-alert>{{ error() }}</ui-alert>
+      }
+      <ui-button
+        class="w-full"
+        variant="primary"
+        type="submit"
+        [busy]="busy()"
+        [disabled]="busy()"
+        buttonClass="h-11 text-[15px]"
+      >
+        Зареєструвати
+      </ui-button>
+      <p class="text-[13px] text-muted">
+        Уже маєте обліковий запис? <a routerLink="/login" class="cursor-pointer">Увійти</a>
+      </p>
+    </form>
+  }
+</app-auth-card>

@@ -1,0 +1,598 @@
+@if (loading()) {
+  <ui-page-loader label="Відкриваємо дошку…" />
+} @else if (board.error()) {
+  <div class="card mx-auto mt-6 max-w-lg p-8 text-center">
+    <h1 class="text-lg font-semibold">Дошку не відкрито</h1>
+    <p class="mt-2 text-sm text-muted">{{ errorText(board.error()) }}</p>
+    <a uiButton="secondary" class="mt-5" routerLink="/">До проєктів</a>
+  </div>
+} @else if (project(); as p) {
+  <div class="flex flex-col gap-4">
+    <div class="flex flex-wrap items-end gap-3.5">
+      <div class="min-w-0 flex-[1_1_360px]">
+        <p class="mb-1 text-[13px] text-muted"><a routerLink="/">Проєкти</a> / {{ p.name }}</p>
+        <h1 class="flex flex-wrap items-center gap-2.5 text-2xl font-semibold">
+          <span class="size-5 shrink-0 rounded-md" [style.background]="p.color"></span>
+          {{ p.name }}
+          <span class="badge bg-sunken font-normal"
+            >{{ projectTypes()[p.type] }} · {{ p.key }}</span
+          >
+          @if (p.deadlineDate) {
+            <span
+              class="badge font-normal"
+              [class]="
+                deadline().tone === 'late'
+                  ? 'bg-danger/10 text-danger'
+                  : deadline().tone === 'soon'
+                    ? 'bg-warning/10 text-warning'
+                    : 'bg-sunken'
+              "
+              [title]="'Дедлайн проєкту · готово ' + p.progress + '%'"
+              >Дедлайн {{ dateTimeText(p.deadlineDate, p.deadlineTime) }} ·
+              {{ deadline().text }}</span
+            >
+          }
+          <button
+            type="button"
+            class="cursor-pointer text-lg text-warning"
+            [class.opacity-30]="!p.starred"
+            [attr.aria-pressed]="p.starred"
+            [attr.aria-label]="p.starred ? 'Зняти зірочку' : 'Відмітити зірочкою'"
+            (click)="toggleStar()"
+          >
+            ★
+          </button>
+        </h1>
+      </div>
+      @if (p.canManage) {
+        <a uiButton="secondary" [routerLink]="['/p', p.key, 'settings']">Налаштування</a>
+      }
+      @if (manage()) {
+        <button
+          #colsTrigger
+          type="button"
+          class="btn btn-secondary"
+          popovertarget="board-columns"
+          aria-haspopup="dialog"
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <rect x="3" y="4" width="5" height="16" rx="1.5" />
+            <rect x="10" y="4" width="5" height="16" rx="1.5" />
+            <rect x="17" y="4" width="4" height="16" rx="1.5" />
+          </svg>
+          Колонки: {{ columns().length }}
+        </button>
+        <div
+          #colsPanel
+          id="board-columns"
+          popover="auto"
+          class="app-popover"
+          role="dialog"
+          aria-label="Колонки дошки"
+          (beforetoggle)="placeColumns($event, colsPanel, colsTrigger)"
+        >
+          <div
+            class="flex flex-col gap-1 rounded-[14px] border border-line bg-surface p-2 text-sm shadow-[0_16px_40px_rgba(27,31,23,0.18)]"
+          >
+            <p class="px-2 pt-1 pb-1.5 text-xs text-muted">
+              Порядок колонок — стрілками або перетягніть заголовок на дошці
+            </p>
+            <ol class="flex flex-col gap-0.5">
+              @for (c of columns(); track c.id; let i = $index; let last = $last) {
+                <li class="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-sunken">
+                  <span
+                    class="size-2.5 shrink-0 rounded-[3px]"
+                    [style.background]="categoryColor(c.category)"
+                    [attr.title]="categoryLabels[c.category]"
+                  ></span>
+                  <span class="min-w-0 flex-1 truncate">{{ c.name }}</span>
+                  <span class="text-xs text-muted tabular-nums">{{ c.cards.length }}</span>
+                  <ui-icon-button
+                    size="sm"
+                    type="button"
+                    [label]="'Перемістити «' + c.name + '» вище'"
+                    [disabled]="i === 0 || busy()"
+                    (click)="changeColumn(c, { position: i - 1 })"
+                  >
+                    ↑
+                  </ui-icon-button>
+                  <ui-icon-button
+                    size="sm"
+                    type="button"
+                    [label]="'Перемістити «' + c.name + '» нижче'"
+                    [disabled]="last || busy()"
+                    (click)="changeColumn(c, { position: i + 1 })"
+                  >
+                    ↓
+                  </ui-icon-button>
+                </li>
+              }
+            </ol>
+            @if (columns().length < maxColumns) {
+              <ui-button
+                class="mt-1"
+                variant="ghost"
+                size="sm"
+                (click)="colsPanel.hidePopover(); openAddColumn()"
+                buttonClass="justify-start"
+              >
+                + Додати колонку
+              </ui-button>
+            }
+            <p class="px-2 pb-1 text-xs text-muted">
+              {{ columns().length }} з {{ maxColumns }} колонок
+            </p>
+          </div>
+        </div>
+      }
+      @if (editable()) {
+        <ui-button
+          variant="primary"
+          (click)="create()"
+          keyshortcuts="C"
+          buttonClass="gap-1.5"
+          icon="plus"
+          >Створити
+          <kbd class="rounded bg-white/20 px-1.5 font-mono text-[11px] font-normal">C</kbd>
+        </ui-button>
+      }
+    </div>
+
+    @if (p.archived) {
+      <p class="rounded-xl bg-sunken px-4 py-3 text-sm text-muted">
+        Проєкт в архіві — дошка лише для перегляду.
+      </p>
+    }
+
+    <div class="flex flex-wrap items-center gap-2">
+      <label class="relative flex min-w-0 flex-[0_1_280px] items-center">
+        <span class="sr-only">Пошук на дошці</span>
+        <svg
+          class="pointer-events-none absolute left-3 text-muted"
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          aria-hidden="true"
+        >
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+        <input
+          type="search"
+          class="input h-9 pl-9"
+          placeholder="Назва або ключ"
+          [value]="search()"
+          (input)="search.set($any($event.target).value)"
+        />
+      </label>
+      @if (avatars().length) {
+        <div class="mx-1.5 flex" role="group" aria-label="Фільтр за виконавцем">
+          @for (m of avatars(); track m.id) {
+            <button
+              type="button"
+              class="-ml-1.5 cursor-pointer rounded-full border-2 first:ml-0"
+              [class]="people().has(m.id) ? 'border-brand-600' : 'border-surface'"
+              [attr.aria-pressed]="people().has(m.id)"
+              [attr.aria-label]="initialsOf(m.fullName) + ' — задачі: ' + m.fullName"
+              (click)="togglePerson(m.id)"
+            >
+              <ui-avatar [name]="m.fullName" [size]="30" />
+            </button>
+          }
+        </div>
+      }
+      <div class="flex items-center gap-1.5 text-[13px]">
+        <span class="text-muted">Групувати:</span>
+        <div class="segmented" role="group" aria-label="Групувати картки">
+          <button
+            type="button"
+            class="segmented-item cursor-pointer"
+            [attr.aria-pressed]="group() === 'none'"
+            (click)="setGroup('none')"
+          >
+            Без груп
+          </button>
+          <button
+            type="button"
+            class="segmented-item cursor-pointer"
+            [attr.aria-pressed]="group() === 'stories'"
+            (click)="setGroup('stories')"
+          >
+            {{ words().typesPlural.story }} і {{ words().typesPlural.subtask.toLowerCase() }}
+          </button>
+        </div>
+      </div>
+      @for (f of quickFilters(); track f.id) {
+        <ui-chip [pressed]="filters().has(f.id)" (click)="toggleFilter(f.id)">
+          {{ f.label }}
+        </ui-chip>
+      }
+      @if (filtering()) {
+        <ui-button variant="ghost" size="sm" (click)="clearFilters()"> Скинути фільтри </ui-button>
+      }
+    </div>
+
+    @if (error()) {
+      <p class="rounded-xl bg-danger/5 px-4 py-3 text-sm text-danger" role="alert">{{ error() }}</p>
+    }
+
+    @if (group() === 'stories') {
+      <div class="overflow-x-auto rounded-xl border border-line bg-surface p-3">
+        <div [style.min-width.px]="columns().length * 230">
+          <div
+            class="grid gap-2.5"
+            [style.grid-template-columns]="'repeat(' + columns().length + ', minmax(210px, 1fr))'"
+          >
+            @for (column of columns(); track column.id) {
+              <div class="rounded-lg bg-sunken px-2.5 py-2 text-xs font-semibold text-ink">
+                {{ column.name }}
+                <span class="font-normal text-muted">{{ visible(column).length }}</span>
+              </div>
+            }
+          </div>
+          @for (lane of lanes(); track lane.key) {
+            <section class="mt-2 border-t border-line pt-1" [attr.aria-label]="lane.title">
+              <div class="flex flex-wrap items-center gap-2 px-1 py-1.5 text-[13.5px]">
+                <ui-button
+                  variant="link-muted"
+                  [expanded]="!collapsed().has(lane.key)"
+                  [label]="(collapsed().has(lane.key) ? 'Розгорнути ' : 'Згорнути ') + lane.title"
+                  (click)="toggleLane(lane.key)"
+                >
+                  {{ collapsed().has(lane.key) ? '▸' : '▾' }}
+                </ui-button>
+                @if (lane.parent; as p) {
+                  <app-type-icon [type]="p.type" />
+                  <a [routerLink]="['/i', p.key]" class="font-mono text-xs">{{ p.key }}</a>
+                  <b class="font-semibold">{{ p.title }}</b>
+                  <span
+                    class="text-muted"
+                    [class.text-ok]="lane.done === lane.count"
+                    [attr.title]="'Виконано ' + lane.done + ' з ' + lane.count"
+                    >({{ lane.done }}/{{ lane.count }}
+                    {{
+                      lane.count === 1 ? 'підзадача' : lane.count < 5 ? 'підзадачі' : 'підзадач'
+                    }})</span
+                  >
+                  <span class="badge text-[11px] font-bold" [class]="chips[p.category]">{{
+                    p.status
+                  }}</span>
+                  <ui-avatar [name]="p.assignee" [size]="20" />
+                  @if (canFinish(lane)) {
+                    <span class="text-[12.5px] text-ok">Усі підзадачі виконано</span>
+                    <ui-button size="sm" (click)="finishParent(lane)">
+                      Перемістити {{ p.key }} у «{{ doneColumn()?.name }}»
+                    </ui-button>
+                  }
+                } @else if (lane.key === '') {
+                  <b class="font-semibold">Інші задачі</b>
+                  <span class="text-muted">({{ lane.count }} без підзадач)</span>
+                } @else {
+                  <a [routerLink]="['/i', lane.key]" class="font-mono text-xs">{{ lane.key }}</a>
+                  <span class="text-muted">({{ lane.count }})</span>
+                }
+              </div>
+              @if (!collapsed().has(lane.key)) {
+                <div
+                  class="grid gap-2.5 pb-2"
+                  [style.grid-template-columns]="
+                    'repeat(' + columns().length + ', minmax(210px, 1fr))'
+                  "
+                >
+                  @for (column of columns(); track column.id) {
+                    <div
+                      class="flex min-h-14 flex-col gap-2 rounded-lg bg-sunken p-1.5"
+                      (dragover)="dragOver($event, column)"
+                      (dragleave)="dragLeave($event, column)"
+                      (drop)="drop($event, column)"
+                    >
+                      @for (card of laneCards(lane.key, column); track card.key) {
+                        <ng-container
+                          *ngTemplateOutlet="cardTpl; context: { $implicit: card, column: column }"
+                        />
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </section>
+          }
+        </div>
+      </div>
+    } @else {
+      <div class="overflow-x-auto pb-1.5">
+        <div
+          class="grid gap-3"
+          [style.grid-template-columns]="
+            'repeat(' + (columns().length + (manage() ? 1 : 0)) + ', minmax(250px, 1fr))'
+          "
+          [style.min-width.px]="(columns().length + (manage() ? 1 : 0)) * 262"
+        >
+          @for (column of columns(); track column.id) {
+            <section
+              class="relative flex flex-col gap-2 rounded-[14px] bg-sunken p-2.5"
+              [class.ring-2]="overLimit(column)"
+              [class.ring-danger/40]="overLimit(column)"
+              [class.opacity-50]="columnDrag() === column.id"
+              [attr.aria-label]="column.name"
+              (dragover)="columnDragOver($event, column)"
+              (drop)="columnDrop($event, column)"
+            >
+              @if (columnTarget()?.id === column.id) {
+                <span
+                  class="absolute inset-y-1 w-1 rounded-full bg-brand-500"
+                  [class]="columnTarget()!.before ? '-left-2' : '-right-2'"
+                  aria-hidden="true"
+                ></span>
+              }
+              <div
+                class="flex items-center gap-2 px-1.5 py-1"
+                [class.cursor-grab]="manage()"
+                [attr.draggable]="manage()"
+                [attr.title]="manage() ? 'Перетягніть, щоб змінити порядок колонок' : null"
+                (dragstart)="columnDragStart($event, column)"
+                (dragend)="columnDragEnd()"
+              >
+                <h2 class="text-xs font-semibold text-ink">
+                  {{ column.name }}
+                </h2>
+                <span class="text-xs text-muted">{{ column.cards.length }}</span>
+                @if (column.wipLimit !== null) {
+                  <span
+                    class="ml-auto text-[11px]"
+                    [class]="overLimit(column) ? 'font-semibold text-danger' : 'text-muted'"
+                    [attr.title]="'Ліміт задач у роботі: ' + column.wipLimit"
+                    >ліміт {{ column.wipLimit }}</span
+                  >
+                }
+                @if (manage()) {
+                  <app-column-menu
+                    [class]="column.wipLimit === null ? 'ml-auto' : ''"
+                    [column]="column"
+                    [index]="$index"
+                    [total]="columns().length"
+                    (changed)="changeColumn(column, $event)"
+                    (removed)="removeColumn(column)"
+                  />
+                }
+              </div>
+
+              <div
+                class="flex min-h-16 flex-col gap-2"
+                (dragover)="dragOver($event, column)"
+                (dragleave)="dragLeave($event, column)"
+                (drop)="drop($event, column)"
+              >
+                @for (card of visible(column); track card.key) {
+                  @if (marker()?.columnId === column.id && marker()?.beforeKey === card.key) {
+                    <div class="drop-marker" aria-hidden="true"></div>
+                  }
+                  <ng-container
+                    *ngTemplateOutlet="cardTpl; context: { $implicit: card, column: column }"
+                  />
+                }
+                @if (marker()?.columnId === column.id && marker()?.beforeKey === null) {
+                  <div class="drop-marker" aria-hidden="true"></div>
+                }
+                @if (!visible(column).length && !dragKey()) {
+                  <p class="px-1.5 py-3 text-center text-xs text-muted">
+                    {{ column.cards.length ? 'Фільтри приховали всі картки' : 'Порожньо' }}
+                  </p>
+                }
+              </div>
+
+              @if (column.hidden) {
+                <p class="px-1.5 text-[11px] text-muted">
+                  ще {{ column.hidden }} завершених давніше 30 днів
+                </p>
+              }
+
+              @if (editable()) {
+                <ui-button
+                  variant="ghost"
+                  size="sm"
+                  (click)="create(column.id)"
+                  buttonClass="justify-start"
+                  icon="plus"
+                  >Створити задачу
+                </ui-button>
+              }
+            </section>
+          }
+          @if (manage()) {
+            @if (addingColumn()) {
+              <form
+                class="flex flex-col gap-2.5 self-start rounded-[14px] border-[1.5px] border-dashed border-line-strong bg-surface/60 p-3"
+                (submit)="addColumn($event)"
+                (keydown.escape)="addingColumn.set(false)"
+              >
+                <label class="text-[13px] font-semibold" for="new-column-name">Нова колонка</label>
+                <input
+                  id="new-column-name"
+                  class="input h-9"
+                  maxlength="60"
+                  placeholder="Напр. «Тестування»"
+                  [value]="newColumn()"
+                  (input)="newColumn.set($any($event.target).value)"
+                />
+                <div
+                  class="segmented flex w-full flex-nowrap"
+                  role="radiogroup"
+                  aria-label="Що означає колонка"
+                >
+                  @for (c of categories; track c) {
+                    <button
+                      type="button"
+                      role="radio"
+                      class="segmented-item flex-1 justify-center px-1 text-xs"
+                      [attr.aria-checked]="c === newCategory()"
+                      (click)="newCategory.set(c)"
+                    >
+                      {{ categoryShort[c] }}
+                    </button>
+                  }
+                </div>
+                <div class="flex gap-1.5">
+                  <ui-button
+                    class="flex-1"
+                    variant="primary"
+                    size="sm"
+                    [busy]="busy()"
+                    type="submit"
+                    [disabled]="!newColumn().trim() || busy()"
+                  >
+                    Додати
+                  </ui-button>
+                  <ui-button size="sm" (click)="addingColumn.set(false)"> Скасувати </ui-button>
+                </div>
+                <p class="text-xs text-muted">{{ columns().length }} з {{ maxColumns }} колонок</p>
+              </form>
+            } @else if (columns().length < maxColumns) {
+              <button
+                type="button"
+                class="h-11 cursor-pointer self-start rounded-[14px] border-[1.5px] border-dashed border-line-strong px-3 text-left text-sm text-muted hover:border-brand-500 hover:text-ink"
+                (click)="openAddColumn()"
+              >
+                + Додати колонку
+              </button>
+            }
+          }
+        </div>
+      </div>
+    }
+    <p id="move-hint" class="text-xs text-muted">
+      Перетягніть картку в іншу колонку, або виберіть її й натисніть Alt + стрілку.
+    </p>
+  </div>
+}
+
+@if (removing(); as gone) {
+  <ui-modal
+    [open]="true"
+    [heading]="'Видалити колонку «' + gone.name + '»?'"
+    tone="danger"
+    icon="trash"
+    (closed)="removing.set(null)"
+  >
+    <p modal-lead class="mt-1.5 text-sm leading-relaxed text-muted">
+      {{ removingText() }}
+    </p>
+    <div class="pb-1">
+      <label class="label" for="move-to">Куди перенести задачі</label>
+      <ui-select
+        inputId="move-to"
+        title="Куди перенести задачі"
+        [options]="moveItems()"
+        [value]="moveTo()"
+        (picked)="moveTo.set($event)"
+      />
+    </div>
+    <div modal-footer>
+      <ui-button (click)="removing.set(null)"> Скасувати </ui-button>
+      <ui-button
+        variant="danger"
+        [busy]="busy()"
+        [disabled]="!moveTo() || busy()"
+        (click)="confirmRemove()"
+      >
+        Видалити колонку
+      </ui-button>
+    </div>
+  </ui-modal>
+}
+
+<ng-template #cardTpl let-card let-column="column">
+  <a
+    [routerLink]="['/i', card.key]"
+    [attr.data-key]="card.key"
+    [attr.draggable]="editable()"
+    (dragstart)="dragStart($event, card)"
+    (dragend)="dragEnd()"
+    (keydown)="keyMove($event, card)"
+    [class.card-dragging]="dragKey() === card.key"
+    class="flex cursor-pointer flex-col gap-2 overflow-hidden rounded-xl border border-line bg-surface p-3 text-ink no-underline shadow-[0_1px_0_rgba(0,0,0,0.04)] hover:border-brand-200"
+    aria-describedby="move-hint"
+  >
+    @if (card.cover) {
+      <span class="-mx-3 -mt-3 block h-10" [style.background]="card.cover"></span>
+    }
+    @if (card.labels.length) {
+      <span class="flex flex-wrap gap-1">
+        @for (l of card.labels; track l) {
+          <span
+            class="h-1.5 w-[34px] rounded-full"
+            [style.background]="labelColor(l)"
+            [attr.title]="l"
+          ></span>
+        }
+      </span>
+    }
+    <span class="text-sm leading-snug">{{ card.title }}</span>
+    @if (card.type === 'subtask' && card.parentKey && group() !== 'stories') {
+      <span class="self-start font-mono text-[11px] text-muted">↳ {{ card.parentKey }}</span>
+    }
+    @if (card.epic) {
+      <span
+        class="self-start rounded-md bg-brand-100 px-2 py-0.5 text-[11px] font-medium text-brand-700"
+        >{{ card.epic.title }}</span
+      >
+    }
+    <span class="flex items-center gap-2.5 text-xs text-muted">
+      <app-type-icon [type]="card.type" />
+      <span class="font-mono">{{ card.key }}</span>
+      <span
+        [class.text-danger]="card.priority === 'highest' || card.priority === 'high'"
+        [attr.title]="'Пріоритет: ' + priorityLabels[card.priority]"
+        >{{ priorityMarks[card.priority] }}</span
+      >
+      @if (subtaskProgress(card); as sp) {
+        <span
+          class="inline-flex items-center gap-1"
+          [class.text-ok]="sp.done === sp.total"
+          [attr.title]="'Підзадачі: виконано ' + sp.done + ' з ' + sp.total"
+          ><app-type-icon type="subtask" [size]="14" />{{ sp.done }}/{{ sp.total }}</span
+        >
+      }
+      @if (card.checklist.total) {
+        <span [class.text-ok]="card.checklist.done === card.checklist.total" title="Чек-лист"
+          >☑ {{ card.checklist.done }}/{{ card.checklist.total }}</span
+        >
+      }
+      @if (card.comments) {
+        <span title="Коментарі">✎ {{ card.comments }}</span>
+      }
+      <span class="ml-auto flex items-center gap-2">
+        @if (card.storyPoints !== null && words().points) {
+          <span class="rounded-full bg-sunken px-1.5 font-mono text-ink" title="Оцінка в поінтах">{{
+            card.storyPoints
+          }}</span>
+        }
+        <ui-avatar [name]="card.assignee?.fullName" [size]="24" />
+      </span>
+    </span>
+    @if (card.dueDate) {
+      <span
+        class="self-start rounded-md px-2 py-0.5 text-[11px]"
+        [class]="
+          dueState(card.dueDate, today, column.category === 'done') === 'late'
+            ? 'bg-danger/10 text-danger'
+            : dueState(card.dueDate, today, column.category === 'done') === 'soon'
+              ? 'bg-warning/10 text-warning'
+              : 'bg-sunken text-muted'
+        "
+        >строк {{ shortDate(card.dueDate) }}{{ card.dueTime ? ', ' + card.dueTime : '' }}</span
+      >
+    }
+  </a>
+</ng-template>

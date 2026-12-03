@@ -1,0 +1,52 @@
+@import 'tailwindcss';
+/* @mr/ui 0.4: the tokens of both styles (light and dark), the classes of every application, WCAG, «Доступність» */
+@import '@mr/ui/theme.css';
+/* the classes used inside the components of the package (Tailwind skips node_modules by itself) */
+@source '../node_modules/@mr/ui';
+/* the fonts — self-hosted (CSP: font-src 'self'), with Cyrillic: Onest (text), Unbounded (titles), Geist Mono (codes) */
+@import '@fontsource-variable/onest';
+@import '@fontsource-variable/unbounded';
+@import '@fontsource-variable/geist-mono';
+
+/*
+ * «Керування проєктами» — Аврора (data-theme="projects"). Colours, buttons, cards, tables, modal windows and
+ * switches come from @mr/ui; here only the board and the chart of the module.
+ */
+
+/* the board: a card being dragged and the place it will land */
+.card-dragging {
+  opacity: 0.4;
+}
+.drop-marker {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--color-brand-500);
+}
+
+/* «Створити задачу»: a form of two columns — a wider window */
+@media (min-width: 640px) {
+  .issue-create dialog.app-modal.app-modal-wide {
+    max-width: 660px;
+  }
+}
+
+/* «Завантаження»: an overdue bar is hatched, the load of a person is coloured against the norm. */
+.gantt-overdue {
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--color-danger) 28%, transparent) 0 4px,
+    transparent 4px 8px
+  ) !important;
+  border-color: var(--color-danger) !important;
+}
+.load-low {
+  background: color-mix(in srgb, var(--color-ok) 14%, transparent);
+}
+.load-ok {
+  background: color-mix(in srgb, var(--color-warning) 22%, transparent);
+}
+.load-over {
+  background: color-mix(in srgb, var(--color-danger) 22%, transparent);
+  color: var(--color-danger);
+  font-weight: 600;
+}

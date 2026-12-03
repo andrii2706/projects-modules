@@ -1,0 +1,39 @@
+import { HttpErrorResponse, type HttpInterceptorFn } from '@angular/common/http';
+import { isPlatformBrowser } from '@angular/common';
+import { inject, PLATFORM_ID } from '@angular/core';
+import { Router } from '@angular/router';
+import { catchError, throwError } from 'rxjs';
+import { isApiUrl } from '../utils/api-url.utils';
+import { SessionService } from '../services/session.service';
+import { markModuleEntry, ssoUrl } from '../utils/projects.utils';
+import { PAYMENT_CODES } from '../constants/billing.constants';
+
+/**
+ * Requests go to `api/…` relative to <base href> (/projects/api/…): same origin, the httpOnly cookie goes along.
+ * A 401 of a page request means the session ended — back through the portal to the same page. The calls of the
+ * portal (/api/portal/…: the sign-in page) answer 401 for a wrong password — the page shows it itself. A 402 —
+ * the company has to choose a plan or pay: the page «Оплата» opens.
+ */
+export const apiInterceptor: HttpInterceptorFn = (req, next) => {
+  if (!isApiUrl(req.url)) return next(req);
+  const browser = isPlatformBrowser(inject(PLATFORM_ID));
+  const router = inject(Router);
+  const session = inject(SessionService);
+  return next(req).pipe(
+    catchError((error: unknown) => {
+      const authCall = /^\/?api\/(auth|portal)\//.test(req.url);
+      if (browser && !authCall && error instanceof HttpErrorResponse && error.status === 401) {
+        // the session ended on its own: back through the portal, keeping how the person came in
+        if (session.user()?.via === 'login') markModuleEntry();
+        window.location.assign(ssoUrl(`/projects${router.url}`));
+      }
+      if (browser && error instanceof HttpErrorResponse && error.status === 402) {
+        const code = (error.error as { code?: string } | null)?.code ?? '';
+        if (PAYMENT_CODES.includes(code) && !router.url.startsWith('/billing')) {
+          void router.navigateByUrl('/billing');
+        }
+      }
+      return throwError(() => error);
+    }),
+  );
+};

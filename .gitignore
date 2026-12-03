@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.angular/
+coverage/
+*.tsbuildinfo
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+.vscode/*
+# the data of the 1C test stand (scripts/fake-1c)
+scripts/fake-1c/data.json
+
+# the letters written locally instead of sent, the files of the module
+backend/storage/

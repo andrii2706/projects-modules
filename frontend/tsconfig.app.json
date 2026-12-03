@@ -1,0 +1,9 @@
+/* only what the application reaches from its entry points: a file left over from an older version does not break the build */
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "files": ["src/main.ts", "src/main.server.ts", "src/server.ts"],
+  "include": ["src/**/*.d.ts"]
+}

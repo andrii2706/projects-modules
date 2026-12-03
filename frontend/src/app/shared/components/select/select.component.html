@@ -1,0 +1,203 @@
+<ng-template #lead let-o>
+  @if (o.empty) {
+    <span
+      class="size-6 shrink-0 rounded-full border-[1.5px] border-dashed border-line-strong"
+      aria-hidden="true"
+    ></span>
+  } @else if (o.person) {
+    <span
+      class="grid size-6 shrink-0 place-items-center rounded-full bg-brand-100 text-[10px] font-bold text-brand-700"
+      aria-hidden="true"
+      >{{ initials(o.person) }}</span
+    >
+  } @else if (o.square) {
+    <span
+      class="grid size-4 shrink-0 place-items-center rounded-[4px]"
+      [style.background]="o.square.color"
+      aria-hidden="true"
+    >
+      <svg
+        width="10"
+        height="10"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="#fff"
+        stroke-width="3.4"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path [attr.d]="o.square.path" />
+      </svg>
+    </span>
+  } @else if (o.dot) {
+    <span
+      class="size-2.5 shrink-0 rounded-[3px]"
+      [style.background]="o.dot"
+      aria-hidden="true"
+    ></span>
+  } @else if (o.mark) {
+    <b class="w-4 shrink-0 text-center" [style.color]="o.markColor ?? null" aria-hidden="true">{{
+      o.mark
+    }}</b>
+  }
+</ng-template>
+
+<div (keydown)="onKeydown($event)">
+  <button
+    #button
+    type="button"
+    class="flex w-full cursor-pointer items-center gap-2 rounded-[10px] border bg-surface text-left text-ink transition-[border-color,box-shadow] disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted"
+    [class]="
+      (size() === 'sm' ? 'h-8 gap-2 px-2.5 text-[13px]' : 'h-[38px] gap-2.5 px-3 text-sm') +
+      (open()
+        ? ' border-brand-600 ring-[3px] ring-brand-600/15'
+        : invalid()
+          ? ' border-danger ring-danger/15 focus-visible:ring-[3px]'
+          : ' border-[var(--ui-field-border)] hover:border-line-strong focus-visible:border-brand-500 focus-visible:ring-[3px] focus-visible:ring-brand-500/20')
+    "
+    role="combobox"
+    aria-haspopup="listbox"
+    [id]="inputId() ?? null"
+    [attr.aria-label]="ariaLabel() ?? null"
+    [attr.aria-expanded]="open()"
+    [attr.aria-controls]="listId"
+    [attr.aria-invalid]="invalid() || null"
+    [disabled]="disabled()"
+    (click)="toggle()"
+  >
+    <span class="flex min-w-0 flex-1 items-center gap-2.5">
+      @if (selected(); as s) {
+        <ng-container *ngTemplateOutlet="lead; context: { $implicit: s }" />
+        <span class="truncate">{{ s.label }}</span>
+      } @else {
+        <span class="truncate text-muted">{{ placeholder() }}</span>
+      }
+    </span>
+    <svg
+      viewBox="0 0 24 24"
+      class="size-4 shrink-0 text-muted transition-transform"
+      [class.rotate-180]="open()"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      aria-hidden="true"
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  </button>
+
+  <div
+    #panel
+    popover="manual"
+    class="m-0 overflow-visible border-0 bg-transparent p-0 text-ink"
+    [class]="sheet() ? 'app-select-sheet' : 'app-select-drop'"
+    [style.top.px]="place()?.top ?? null"
+    [style.left.px]="place()?.left ?? null"
+    [style.width.px]="place()?.width ?? null"
+    [style.transform]="place()?.up ? 'translateY(-100%)' : null"
+  >
+    @if (open()) {
+      <div
+        class="flex flex-col overflow-hidden border border-line bg-surface shadow-[0_12px_32px_rgba(27,31,23,0.14)]"
+        [class]="
+          sheet()
+            ? 'max-h-[75dvh] rounded-t-[20px] pb-[max(0.75rem,env(safe-area-inset-bottom))]'
+            : 'rounded-xl'
+        "
+        [style.max-height.px]="sheet() ? null : place()?.maxHeight"
+      >
+        @if (sheet()) {
+          <span
+            class="mx-auto mt-2.5 mb-1 h-1 w-10 rounded-full bg-line-strong"
+            aria-hidden="true"
+          ></span>
+          @if (title() ?? ariaLabel(); as t) {
+            <p class="px-5 pt-1 pb-1.5 text-[13px] font-semibold text-muted">{{ t }}</p>
+          }
+        }
+        @if (showSearch()) {
+          <div class="border-b border-line p-2">
+            <label
+              class="flex h-[34px] items-center gap-2 rounded-lg border border-line-strong px-2.5"
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                class="shrink-0 text-muted"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <input
+                #search
+                class="min-w-0 flex-1 bg-transparent text-sm outline-none"
+                placeholder="Пошук…"
+                aria-label="Пошук у списку"
+                [attr.aria-controls]="listId"
+                [value]="query()"
+                (input)="onQuery($any($event.target).value)"
+              />
+            </label>
+          </div>
+        }
+        <ul
+          [id]="listId"
+          role="listbox"
+          class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1"
+          [class]="sheet() ? 'px-3 text-[15px]' : 'text-sm'"
+          [attr.aria-label]="ariaLabel() ?? title() ?? null"
+        >
+          @for (o of filtered(); track o.value; let i = $index) {
+            <li
+              role="option"
+              class="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5"
+              [class]="
+                (sheet() ? 'min-h-[46px]' : 'min-h-9 py-1.5') +
+                (i === active() ? ' bg-brand-50' : '') +
+                (o.value === value() ? ' font-semibold text-brand-700' : '')
+              "
+              [attr.data-active]="i === active()"
+              [attr.aria-selected]="o.value === value()"
+              (mouseenter)="active.set(i)"
+              (click)="pick(o.value)"
+            >
+              <ng-container *ngTemplateOutlet="lead; context: { $implicit: o }" />
+              <span class="min-w-0 flex-1 leading-tight">
+                <span class="block truncate">{{ o.label }}</span>
+                @if (o.hint) {
+                  <span class="mt-0.5 block truncate text-xs font-normal text-muted">{{
+                    o.hint
+                  }}</span>
+                }
+              </span>
+              @if (o.value === value()) {
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="shrink-0 text-brand-600"
+                  aria-hidden="true"
+                >
+                  <path d="m5 12 5 5L20 7" />
+                </svg>
+              }
+            </li>
+          } @empty {
+            <li class="px-2.5 py-2 text-muted">Нічого не знайдено</li>
+          }
+        </ul>
+      </div>
+    }
+  </div>
+</div>

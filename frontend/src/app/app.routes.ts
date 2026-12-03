@@ -1,0 +1,135 @@
+import type { Routes } from '@angular/router';
+import { sessionGuard } from './shared/guards/session.guard';
+
+const T = 'Керування проєктами';
+
+export const routes: Routes = [
+  {
+    path: 'login',
+    title: `Вхід · ${T}`,
+    loadComponent: () => import('./pages/login/login.component').then((m) => m.LoginComponent),
+  },
+  {
+    path: 'signup',
+    title: `Реєстрація компанії · ${T}`,
+    loadComponent: () => import('./pages/signup/signup.component').then((m) => m.SignupComponent),
+  },
+  {
+    path: 'signup/confirm',
+    title: `Підтвердження реєстрації · ${T}`,
+    loadComponent: () =>
+      import('./pages/signup-confirm/signup-confirm.component').then(
+        (m) => m.SignupConfirmComponent,
+      ),
+  },
+  {
+    path: 'forgot',
+    title: `Новий пароль · ${T}`,
+    loadComponent: () => import('./pages/forgot/forgot.component').then((m) => m.ForgotComponent),
+  },
+  {
+    path: 'reset',
+    title: `Новий пароль · ${T}`,
+    loadComponent: () => import('./pages/reset/reset.component').then((m) => m.ResetComponent),
+  },
+  {
+    path: 'invite',
+    title: `Запрошення · ${T}`,
+    loadComponent: () => import('./pages/invite/invite.component').then((m) => m.InviteComponent),
+  },
+  {
+    path: 'unsubscribe',
+    title: `Відписка · ${T}`,
+    loadComponent: () =>
+      import('./pages/unsubscribe/unsubscribe.component').then((m) => m.UnsubscribeComponent),
+  },
+  {
+    path: 'signin',
+    title: `Вхід · ${T}`,
+    loadComponent: () => import('./pages/signin/signin.component').then((m) => m.SignInComponent),
+  },
+  {
+    path: '',
+    canActivate: [sessionGuard],
+    loadComponent: () => import('./layout/shell/shell.component').then((m) => m.ShellComponent),
+    children: [
+      {
+        path: '',
+        pathMatch: 'full',
+        title: `Проєкти · ${T}`,
+        loadComponent: () => import('./pages/home/home.component').then((m) => m.HomeComponent),
+      },
+      {
+        path: 'dashboard',
+        title: `Дашборд · ${T}`,
+        loadComponent: () =>
+          import('./pages/dashboard/dashboard.component').then((m) => m.DashboardComponent),
+      },
+      {
+        path: 'workload',
+        title: `Завантаження · ${T}`,
+        loadComponent: () =>
+          import('./pages/workload/workload.component').then((m) => m.WorkloadComponent),
+      },
+      {
+        path: 'notifications',
+        title: `Сповіщення · ${T}`,
+        loadComponent: () =>
+          import('./pages/notifications/notifications.component').then(
+            (m) => m.NotificationsComponent,
+          ),
+      },
+      {
+        path: 'access',
+        title: `Доступ · ${T}`,
+        loadComponent: () =>
+          import('./pages/access/access.component').then((m) => m.AccessComponent),
+      },
+      {
+        path: 'company',
+        title: `Компанія · ${T}`,
+        loadComponent: () =>
+          import('./pages/company/company.component').then((m) => m.CompanyComponent),
+      },
+      {
+        path: 'billing',
+        title: `Оплата · ${T}`,
+        loadComponent: () =>
+          import('./pages/billing/billing.component').then((m) => m.BillingComponent),
+      },
+      {
+        path: 'billing/admin',
+        title: `Оплати модуля · ${T}`,
+        loadComponent: () =>
+          import('./pages/vendor-billing/vendor-billing.component').then(
+            (m) => m.VendorBillingComponent,
+          ),
+      },
+      {
+        path: 'new',
+        title: `Новий проєкт · ${T}`,
+        loadComponent: () =>
+          import('./pages/project-new/project-new.component').then((m) => m.ProjectNewComponent),
+      },
+      {
+        path: 'p/:key',
+        title: `Дошка · ${T}`,
+        loadComponent: () => import('./pages/board/board.component').then((m) => m.BoardComponent),
+      },
+      {
+        path: 'p/:key/settings',
+        title: `Налаштування проєкту · ${T}`,
+        loadComponent: () =>
+          import('./pages/project-settings/project-settings.component').then(
+            (m) => m.ProjectSettingsComponent,
+          ),
+      },
+      {
+        path: 'i/:ref',
+        title: `Задача · ${T}`,
+        loadComponent: () => import('./pages/issue/issue.component').then((m) => m.IssueComponent),
+      },
+    ],
+  },
+  { path: '**', redirectTo: '' },
+];

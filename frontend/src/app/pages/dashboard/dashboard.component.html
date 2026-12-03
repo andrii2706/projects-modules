@@ -1,0 +1,349 @@
+<div class="flex flex-col gap-5">
+  <div class="flex flex-wrap items-end gap-3">
+    <div class="min-w-0 flex-1">
+      <p class="text-[13px] text-muted">
+        @if (view(); as v) {
+          {{ plural(v.options.projects.length, ['проєкт', 'проєкти', 'проєктів']) }} під вашим
+          керівництвом
+        } @else {
+          Проєкти під вашим керівництвом
+        }
+      </p>
+      <h1 class="text-2xl font-semibold">Дашборд</h1>
+    </div>
+    <ui-button (click)="report.set(true)"> PDF по працівниках </ui-button>
+    <ui-select
+      class="w-full sm:w-56"
+      ariaLabel="Проєкт"
+      [options]="projectItems()"
+      [value]="project()"
+      (picked)="project.set($event)"
+    />
+    <ui-select
+      class="w-full sm:w-52"
+      ariaLabel="Виконавець"
+      [options]="personItems()"
+      [value]="assignee()"
+      (picked)="assignee.set($event)"
+    />
+    <div class="segmented" role="radiogroup" aria-label="Період">
+      @for (d of periods; track d) {
+        <button
+          type="button"
+          role="radio"
+          class="segmented-item"
+          [attr.aria-checked]="d === days()"
+          (click)="days.set(d)"
+        >
+          {{ d }} днів
+        </button>
+      }
+    </div>
+  </div>
+
+  @if (loading()) {
+    <ui-page-loader label="Збираємо дашборд…" />
+  } @else if (data.error()) {
+    <div class="card px-6 py-10 text-center">
+      <p class="font-semibold">Дашборд не відкрито</p>
+      <p class="mt-1 text-sm text-muted">{{ errorText(data.error()) }}</p>
+    </div>
+  } @else if (view(); as v) {
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-5" [class.opacity-60]="data.isLoading()">
+      <div class="card px-4 py-3.5">
+        <p class="text-xs text-muted">Завершено за {{ v.days }} днів</p>
+        <p class="mt-1 text-[28px] font-semibold text-ok tabular-nums">{{ v.kpi.done }}</p>
+        <p class="text-xs text-muted">{{ delta() }}</p>
+      </div>
+      <div class="card px-4 py-3.5">
+        <p class="text-xs text-muted">У роботі</p>
+        <p class="mt-1 text-[28px] font-semibold tabular-nums">{{ v.kpi.inProgress }}</p>
+        <p class="text-xs text-muted">у колонках «у роботі»</p>
+      </div>
+      <div class="card px-4 py-3.5">
+        <p class="text-xs text-muted">Не почато</p>
+        <p class="mt-1 text-[28px] font-semibold tabular-nums">{{ v.kpi.todo }}</p>
+        <p class="text-xs text-muted">
+          @if (v.kpi.unassigned) {
+            {{ v.kpi.unassigned }} відкритих без виконавця
+          } @else {
+            усі відкриті мають виконавця
+          }
+        </p>
+      </div>
+      <div class="card px-4 py-3.5">
+        <p class="text-xs text-muted">Прострочено</p>
+        <p class="mt-1 text-[28px] font-semibold tabular-nums" [class.text-danger]="v.kpi.overdue">
+          {{ v.kpi.overdue }}
+        </p>
+        <p class="text-xs text-muted">термін минув</p>
+      </div>
+      <div class="card col-span-2 px-4 py-3.5 lg:col-span-1">
+        <p class="text-xs text-muted">Час виконання</p>
+        <p class="mt-1 text-[28px] font-semibold tabular-nums">{{ daysText(v.kpi.cycleDays) }}</p>
+        <p class="text-xs text-muted">медіана від початку роботи до «Готово»</p>
+      </div>
+    </div>
+
+    <section class="card overflow-hidden" aria-labelledby="dash-projects">
+      <div class="flex flex-wrap items-center gap-2 px-4 py-3.5">
+        <h2 id="dash-projects" class="flex-1 text-[15px] font-semibold">Проєкти за стадіями</h2>
+        <p class="text-xs text-muted">стадії — колонки дошки кожного проєкту, зліва направо</p>
+      </div>
+      @for (p of v.projects; track p.key) {
+        <div
+          class="grid gap-x-5 gap-y-2.5 border-t border-sunken px-4 py-3.5 md:grid-cols-[220px_minmax(0,1fr)_84px_130px] md:items-start"
+        >
+          <div class="flex gap-2.5">
+            <span
+              class="mt-1.5 size-2.5 shrink-0 rounded-[3px]"
+              [style.background]="p.color"
+            ></span>
+            <div class="min-w-0">
+              <p class="truncate text-sm font-semibold">{{ p.name }}</p>
+              <p class="text-xs text-muted">{{ p.key }}</p>
+              @if (p.lead) {
+                <p class="mt-1.5 flex items-center gap-1.5 text-xs text-muted">
+                  <ui-avatar [name]="p.lead.fullName" [size]="18" />{{ p.lead.fullName }}
+                </p>
+              }
+            </div>
+          </div>
+          <div class="min-w-0">
+            <div
+              class="flex h-3 overflow-hidden rounded-full bg-sunken"
+              role="img"
+              [attr.aria-label]="stagesLabel(p)"
+            >
+              @for (s of p.stages; track s.id; let i = $index; let first = $first) {
+                @if (s.count) {
+                  <span
+                    [style.width.%]="share(s.count, p.total)"
+                    [style.background]="colors().get(p.key)?.[i]"
+                    [class.border-l-2]="!first"
+                    class="border-surface"
+                    [attr.title]="s.name + ': ' + s.count"
+                  ></span>
+                }
+              }
+            </div>
+            <p class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
+              @for (s of p.stages; track s.id; let i = $index) {
+                <span class="inline-flex items-center gap-1.5">
+                  <span
+                    class="size-2 rounded-[2px]"
+                    [style.background]="colors().get(p.key)?.[i]"
+                    aria-hidden="true"
+                  ></span
+                  >{{ s.name }} <b class="font-semibold text-ink tabular-nums">{{ s.count }}</b>
+                </span>
+              }
+            </p>
+          </div>
+          <div class="md:text-right">
+            <b class="text-xl font-semibold tabular-nums">{{ percent(p) }}%</b>
+            <span class="ml-1.5 text-xs text-muted md:ml-0 md:block"
+              >{{ p.done }} з {{ p.total }}</span
+            >
+          </div>
+          <div class="text-[13px] md:text-right">
+            @if (p.overdue) {
+              <span class="font-semibold text-danger">{{ p.overdue }} простроч.</span>
+            } @else {
+              <span class="text-muted">без прострочених</span>
+            }
+            <a [routerLink]="['/p', p.key]" class="mt-1 block no-underline">Відкрити дошку →</a>
+          </div>
+        </div>
+      } @empty {
+        <p class="border-t border-sunken px-4 py-8 text-center text-sm text-muted">
+          Немає відкритих проєктів, де ви керівник.
+        </p>
+      }
+    </section>
+
+    <section class="card overflow-hidden" aria-labelledby="dash-people">
+      <div class="flex flex-wrap items-center gap-3 px-4 py-3.5">
+        <h2 id="dash-people" class="flex-1 text-[15px] font-semibold">Люди по проєктах</h2>
+        <p class="flex flex-wrap gap-3 text-xs text-muted">
+          <span class="inline-flex items-center gap-1.5"
+            ><span class="size-2 rounded-[2px]" [style.background]="categoryColors.todo"></span>не
+            почато</span
+          >
+          <span class="inline-flex items-center gap-1.5"
+            ><span class="size-2 rounded-[2px]" [style.background]="categoryColors.progress"></span
+            >у роботі</span
+          >
+          <span class="inline-flex items-center gap-1.5"
+            ><span class="size-2 rounded-[2px]" [style.background]="categoryColors.done"></span
+            >готово</span
+          >
+        </p>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[640px] border-collapse text-sm">
+          <thead>
+            <tr class="bg-sunken/60 text-left text-xs font-medium text-muted">
+              <th class="px-4 py-2.5 font-medium" scope="col">Виконавець</th>
+              @for (p of v.projects; track p.key) {
+                <th class="px-3 py-2.5 font-medium" scope="col">
+                  <span class="inline-flex items-center gap-1.5" [attr.title]="p.name"
+                    ><span class="size-2 rounded-[2px]" [style.background]="p.color"></span
+                    >{{ p.key }}</span
+                  >
+                </th>
+              }
+              <th class="px-3 py-2.5 text-right font-medium" scope="col">Завершено</th>
+              <th class="px-3 py-2.5 text-right font-medium" scope="col">Простроч.</th>
+              <th class="px-4 py-2.5 font-medium" scope="col">Остання дія</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (person of v.people; track person.id) {
+              <tr class="border-t border-sunken">
+                <th class="px-4 py-3 text-left font-normal" scope="row">
+                  <span class="flex items-center gap-2.5">
+                    <ui-avatar [name]="person.fullName" [size]="30" />
+                    <span class="font-medium">{{ person.fullName }}</span>
+                  </span>
+                </th>
+                @for (p of v.projects; track p.key) {
+                  <td class="px-3 py-3">
+                    @if (person.byProject[p.key]; as row) {
+                      <a
+                        [routerLink]="['/p', p.key]"
+                        [queryParams]="{ person: person.id }"
+                        class="block w-[150px] rounded-md text-ink no-underline hover:opacity-80"
+                      >
+                        <span class="ui-sr-only">{{ cellLabel(person.fullName, p, row) }}</span>
+                        <span class="flex h-2 overflow-hidden rounded-full bg-sunken">
+                          @for (n of row; track $index; let i = $index) {
+                            @if (n) {
+                              <span
+                                [style.width.%]="share(n, sum(row))"
+                                [style.background]="colors().get(p.key)?.[i]"
+                              ></span>
+                            }
+                          }
+                        </span>
+                        <span class="mt-1.5 block text-xs tabular-nums" aria-hidden="true">
+                          @for (n of row; track $index; let i = $index; let last = $last) {
+                            <span
+                              [style.color]="
+                                p.stages[i]?.category === 'todo' ? null : colors().get(p.key)?.[i]
+                              "
+                              [class.text-muted]="p.stages[i]?.category === 'todo'"
+                              [class.font-semibold]="p.stages[i]?.category === 'done'"
+                              >{{ n }}</span
+                            >
+                            @if (!last) {
+                              <span class="text-muted"> · </span>
+                            }
+                          }
+                        </span>
+                      </a>
+                    } @else {
+                      <span class="text-faint">—</span>
+                    }
+                  </td>
+                }
+                <td class="px-3 py-3 text-right font-semibold tabular-nums">{{ person.done }}</td>
+                <td class="px-3 py-3 text-right tabular-nums">
+                  <span [class]="person.overdue ? 'font-semibold text-danger' : 'text-muted'">{{
+                    person.overdue
+                  }}</span>
+                </td>
+                <td
+                  class="px-4 py-3 text-[13px] whitespace-nowrap"
+                  [class]="stale(person.lastActivityAt) ? 'text-warning' : 'text-muted'"
+                >
+                  {{ lastText(person.lastActivityAt) }}
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td [attr.colspan]="v.projects.length + 4" class="px-4 py-8 text-center text-muted">
+                  Ще нікому не призначено задач.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="border-t border-sunken px-4 py-3 text-xs text-muted">
+        Числа — задачі людини на кожній стадії, зліва направо. Клік по клітинці — дошка проєкту з її
+        задачами.
+      </p>
+    </section>
+
+    <div class="grid gap-4 lg:grid-cols-2">
+      <section class="card px-4 py-4" aria-labelledby="dash-weeks">
+        <h2 id="dash-weeks" class="text-[15px] font-semibold">Завершено за тижнями</h2>
+        <div class="mt-3 flex h-40 items-end gap-2" role="img" [attr.aria-label]="weeksLabel()">
+          @for (w of v.weekly; track w.week; let last = $last) {
+            <div class="flex flex-1 flex-col items-center gap-1.5">
+              <span class="text-[11px] text-muted tabular-nums">{{ w.done }}</span>
+              <span
+                class="w-full max-w-8 rounded-t-md rounded-b-sm"
+                [style.height.px]="4 + (w.done / weekMax()) * 104"
+                [style.background]="
+                  last ? 'color-mix(in srgb, var(--color-ok) 45%, transparent)' : 'var(--color-ok)'
+                "
+                [attr.title]="last ? 'Цей тиждень — ще триває' : null"
+              ></span>
+              <span class="text-[11px] text-muted">{{ weekLabel(w.week) }}</span>
+            </div>
+          }
+        </div>
+      </section>
+      <section class="card px-4 py-4" aria-labelledby="dash-attention">
+        <h2 id="dash-attention" class="text-[15px] font-semibold">Потребує уваги</h2>
+        <ul class="mt-3 flex flex-col gap-2.5 text-[13px] leading-snug">
+          @for (a of v.attention; track $index) {
+            @let line = alertText(a);
+            <li class="flex items-start gap-2.5">
+              <!-- the mark is centred on the first line of the text, also when the text wraps -->
+              <span class="flex h-[1lh] shrink-0 items-center">
+                @switch (a.kind) {
+                  @case ('wip') {
+                    <span
+                      class="grid size-[18px] shrink-0 place-items-center rounded-[5px] bg-danger/10 text-[12px] leading-none font-bold text-danger"
+                      aria-hidden="true"
+                      >!</span
+                    >
+                  }
+                  @case ('unassigned') {
+                    <ui-avatar [size]="18" />
+                  }
+                  @case ('idle') {
+                    <ui-avatar [name]="a.person?.fullName" [size]="18" />
+                  }
+                  @default {
+                    @if (a.issueType) {
+                      <app-type-icon [type]="a.issueType" [size]="18" />
+                    }
+                  }
+                }
+              </span>
+              @if (line.link) {
+                <a [routerLink]="line.link" class="text-ink no-underline hover:underline">{{
+                  line.text
+                }}</a>
+              } @else {
+                <span>{{ line.text }}</span>
+              }
+            </li>
+          } @empty {
+            <li class="text-muted">
+              Усе гаразд: прострочених, застряглих і перевантажених колонок немає.
+            </li>
+          }
+        </ul>
+      </section>
+    </div>
+  }
+</div>
+
+@if (report()) {
+  <app-people-report (closed)="report.set(false)" />
+}

@@ -1,0 +1,6 @@
+{
+  "backend": "backend/src/platform",
+  "backendParts": ["contracts", "logging"],
+  "frontend": "frontend/src/platform",
+  "frontendParts": ["contracts"]
+}

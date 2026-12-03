@@ -1,0 +1,210 @@
+<section class="card flex flex-col gap-4 p-5" aria-labelledby="access-h">
+  <div>
+    <h2 id="access-h" class="text-[15px] font-semibold">Доступ</h2>
+    <p class="mt-1 text-[13px] text-muted">
+      Хто працює в проєкті і що може в ньому робити. Доступ до самого модуля дає адміністратор
+      юрособи в порталі.
+    </p>
+  </div>
+
+  <p class="rounded-[10px] bg-sunken px-3 py-2.5 text-xs leading-relaxed text-ink">
+    Проєкт бачать лише люди зі списку нижче, керівник проєкту і директор та адміністратор юрособи.
+    Решта колег його не бачать і посилання на нього не відкриють.
+  </p>
+
+  <div class="overflow-hidden rounded-xl border border-line">
+    <div class="flex items-center gap-3 bg-sunken/60 px-4 py-3">
+      <b class="flex-1 text-sm">
+        Учасники
+        @if (view(); as v) {
+          · {{ v.members.length }}
+        }
+      </b>
+      <ui-button variant="primary" size="sm" [disabled]="!view()" (click)="openAdd()">
+        + Додати людей
+      </ui-button>
+    </div>
+    @if (members.error()) {
+      <p class="border-t border-sunken px-4 py-4 text-sm text-danger">
+        Не вдалося завантажити учасників.
+      </p>
+    } @else if (view(); as v) {
+      <ul>
+        @for (m of v.members; track m.id) {
+          <li class="flex flex-wrap items-center gap-3 border-t border-sunken px-4 py-2.5">
+            <ui-avatar [name]="m.fullName" [size]="32" />
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-sm font-medium">{{ m.fullName }}</p>
+              <p class="truncate text-xs text-muted">
+                {{ m.email }}
+                @if (m.role === 'lead') {
+                  · керівник проєкту — змінюється в «Загальному»
+                }
+              </p>
+            </div>
+            @if (m.role === 'lead') {
+              <span class="px-2 text-[13px] text-muted">Керівник</span>
+              <span class="w-8" aria-hidden="true"></span>
+            } @else {
+              <ui-select
+                class="w-40"
+                size="sm"
+                [ariaLabel]="'Роль: ' + m.fullName"
+                [minPanelWidth]="240"
+                [options]="roleItems"
+                [value]="m.role"
+                [disabled]="busy()"
+                (picked)="setRole(m, $event)"
+              />
+              <ui-icon-button
+                tone="danger"
+                type="button"
+                [label]="'Прибрати ' + m.fullName + ' з проєкту'"
+                [disabled]="busy()"
+                (click)="remove(m)"
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M6 6l12 12M18 6 6 18" />
+                </svg>
+              </ui-icon-button>
+            }
+          </li>
+        }
+      </ul>
+    } @else {
+      <div class="border-t border-sunken px-4 py-4" aria-busy="true">
+        <span class="ui-sr-only">Завантажуємо учасників</span>
+        <ui-skeleton-list [rows]="3" [avatar]="true" />
+      </div>
+    }
+  </div>
+
+  <details class="rounded-xl border border-line px-4 py-3 text-sm">
+    <summary class="cursor-pointer font-medium">Що може кожна роль</summary>
+    <div class="mt-2 overflow-x-auto">
+      <table class="w-full min-w-[420px] border-collapse text-[13px]">
+        <thead>
+          <tr class="text-xs text-muted">
+            <th class="py-1.5 text-left font-medium" scope="col"></th>
+            <th class="w-24 py-1.5 font-semibold" scope="col">Керівник</th>
+            <th class="w-24 py-1.5 font-semibold" scope="col">Учасник</th>
+            <th class="w-24 py-1.5 font-semibold" scope="col">Спостерігач</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of matrix; track row[0]) {
+            <tr class="border-t border-sunken">
+              <th class="py-1.5 text-left font-normal" scope="row">{{ row[0] }}</th>
+              @for (can of [row[1], row[2], row[3]]; track $index) {
+                <td class="py-1.5 text-center">
+                  @if (can) {
+                    <span class="font-bold text-ok" aria-label="так">✓</span>
+                  } @else {
+                    <span class="text-faint" aria-label="ні">—</span>
+                  }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>
+
+@if (adding()) {
+  <ui-modal
+    [open]="true"
+    [heading]="'Додати людей до «' + project().name + '»'"
+    (closed)="adding.set(false)"
+  >
+    <div class="flex flex-col gap-3 pb-1">
+      <label
+        class="flex h-10 items-center gap-2 rounded-[10px] border border-[var(--ui-field-border)] px-3 focus-within:border-brand-500 focus-within:ring-[3px] focus-within:ring-brand-500/20"
+      >
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          class="text-muted"
+          aria-hidden="true"
+        >
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+        <input
+          class="min-w-0 flex-1 bg-transparent text-sm outline-none"
+          placeholder="Ім’я або email"
+          aria-label="Пошук колег"
+          [value]="query()"
+          (input)="query.set($any($event.target).value)"
+        />
+      </label>
+      <ul class="flex max-h-72 flex-col gap-0.5 overflow-y-auto" aria-label="Колеги">
+        @for (c of found(); track c.id) {
+          <li>
+            <label
+              class="flex cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2"
+              [class.bg-brand-50]="picked().has(c.id)"
+            >
+              <input
+                type="checkbox"
+                class="checkbox"
+                [checked]="picked().has(c.id)"
+                (change)="toggle(c.id)"
+              />
+              <ui-avatar [name]="c.fullName" [size]="28" />
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-sm font-medium">{{ c.fullName }}</span>
+                <span class="block truncate text-xs text-muted">{{ c.email }}</span>
+              </span>
+            </label>
+          </li>
+        } @empty {
+          <li class="px-2.5 py-3 text-sm text-muted">
+            {{ query() ? 'Нікого не знайдено.' : 'Усі колеги з доступом до модуля вже в проєкті.' }}
+          </li>
+        }
+      </ul>
+      <p class="rounded-[10px] bg-sunken px-3 py-2.5 text-xs leading-relaxed text-ink">
+        Тут — колеги, які вже мають доступ до «Керування проєктами». Новий обліковий запис і доступ
+        до модуля дає адміністратор юрособи в налаштуваннях порталу.
+      </p>
+      <div class="flex items-center gap-3">
+        <label class="text-[13px] font-medium" for="add-role">Роль</label>
+        <ui-select
+          class="w-52"
+          inputId="add-role"
+          title="Роль"
+          [options]="roleItems"
+          [value]="addRole()"
+          (picked)="addRole.set($any($event))"
+        />
+      </div>
+    </div>
+    <div modal-footer>
+      <ui-button (click)="adding.set(false)">Скасувати</ui-button>
+      <ui-button
+        variant="primary"
+        [busy]="busy()"
+        [disabled]="!picked().size || busy()"
+        (click)="add()"
+      >
+        {{ addLabel() }}
+      </ui-button>
+    </div>
+  </ui-modal>
+}

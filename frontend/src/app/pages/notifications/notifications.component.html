@@ -1,0 +1,180 @@
+<ng-template #radio let-on>
+  <span
+    class="mt-0.5 grid size-[18px] shrink-0 place-items-center rounded-full border-[1.5px]"
+    [class]="on ? 'border-brand-600' : 'border-line-strong'"
+    aria-hidden="true"
+  >
+    @if (on) {
+      <span class="size-[9px] rounded-full bg-brand-600"></span>
+    }
+  </span>
+</ng-template>
+
+<div class="mx-auto flex max-w-3xl flex-col gap-4">
+  <div>
+    <h1 class="text-2xl font-semibold">Сповіщення на пошту</h1>
+    @if (view(); as v) {
+      <p class="mt-1 text-sm text-muted">
+        Листи йдуть на <b class="font-medium text-ink">{{ v.email }}</b> — адресу облікового запису
+        порталу.
+      </p>
+    }
+  </div>
+
+  @if (loading()) {
+    <ui-page-loader label="Відкриваємо налаштування…" />
+  } @else if (settings.error()) {
+    <div class="card p-6 text-center text-sm text-muted">Не вдалося відкрити налаштування.</div>
+  } @else if (view(); as v) {
+    @if (!v.mailOn) {
+      <p class="rounded-xl bg-warning/10 px-4 py-3 text-sm text-warning" role="status">
+        Пошту для листів ще не налаштовано на сервері — налаштування збережуться і запрацюють, щойно
+        її під’єднають.
+      </p>
+    }
+    @if (v.muted) {
+      <div class="card flex flex-wrap items-center gap-3 border-warning/40 bg-warning/10 p-4">
+        <p class="min-w-0 flex-1 text-sm">Усі листи вимкнено — ви відписалися.</p>
+        <ui-button
+          variant="primary"
+          size="sm"
+          [busy]="saving()"
+          [disabled]="saving()"
+          (click)="save({ muted: false }, 'Листи знову увімкнено')"
+        >
+          Увімкнути листи
+        </ui-button>
+      </div>
+    }
+
+    <section class="card overflow-hidden" [class.opacity-60]="v.muted" aria-labelledby="n-events">
+      <div class="px-5 pt-4 pb-3">
+        <h2 id="n-events" class="text-[15px] font-semibold">Про що писати</h2>
+        <p class="mt-1 text-[13px] text-muted">
+          Про задачі, де я виконавець, автор, коментував або натиснув «Стежити». Про власні зміни
+          листів немає.
+        </p>
+      </div>
+      @for (row of rows; track row.event) {
+        <label class="flex cursor-pointer items-center gap-3 border-t border-sunken px-5 py-3">
+          <span class="min-w-0 flex-1 text-sm">{{ row.label }}</span>
+          @if (row.locked) {
+            <span class="text-xs text-muted">{{ row.locked }}</span>
+          }
+          <input
+            type="checkbox"
+            role="switch"
+            class="app-switch"
+            [checked]="v.events[row.event]"
+            [disabled]="!!row.locked || saving() || v.muted"
+            (change)="toggle(row.event, $any($event.target).checked)"
+          />
+        </label>
+      }
+    </section>
+
+    <section
+      class="card flex flex-col gap-1.5 p-5"
+      [class.opacity-60]="v.muted"
+      aria-labelledby="n-cadence"
+    >
+      <h2 id="n-cadence" class="mb-1 text-[15px] font-semibold">Як часто</h2>
+      <div class="flex flex-col gap-1" role="radiogroup" aria-labelledby="n-cadence">
+        @for (c of cadences; track c.value) {
+          <button
+            type="button"
+            role="radio"
+            class="flex cursor-pointer gap-2.5 rounded-[10px] px-3 py-2.5 text-left"
+            [class.bg-brand-50]="c.value === v.cadence"
+            [attr.aria-checked]="c.value === v.cadence"
+            [disabled]="saving() || v.muted"
+            (click)="save({ cadence: c.value })"
+          >
+            <ng-container
+              *ngTemplateOutlet="radio; context: { $implicit: c.value === v.cadence }"
+            />
+            <span>
+              <b
+                class="block text-sm"
+                [class.font-semibold]="c.value === v.cadence"
+                [class.font-medium]="c.value !== v.cadence"
+                >{{ c.label }}</b
+              >
+              <span class="text-xs text-muted">{{ c.hint }}</span>
+            </span>
+          </button>
+        }
+      </div>
+      <label class="mt-2 flex cursor-pointer items-center gap-3 border-t border-sunken px-3 pt-3">
+        <span class="min-w-0 flex-1 text-sm"
+          >Не надсилати вночі, 21:00–8:00 — зранку прийде один зведений лист</span
+        >
+        <input
+          type="checkbox"
+          role="switch"
+          class="app-switch"
+          [checked]="v.quietNights"
+          [disabled]="saving() || v.muted"
+          (change)="save({ quietNights: $any($event.target).checked })"
+        />
+      </label>
+    </section>
+
+    @if (v.leads || v.isManager) {
+      <section
+        class="card flex flex-col gap-1.5 p-5"
+        [class.opacity-60]="v.muted"
+        aria-labelledby="n-digest"
+      >
+        <div class="mb-1 flex flex-wrap items-center gap-2">
+          <h2 id="n-digest" class="text-[15px] font-semibold">Підсумок для керівника</h2>
+          <span class="rounded-full bg-brand-100 px-2 py-0.5 text-xs text-brand-800">{{
+            leadText()
+          }}</span>
+        </div>
+        <p class="mb-1 text-[13px] text-muted">
+          Замість листа про кожну зміну в чужих задачах — один лист з цифрами дашборда.
+        </p>
+        <div class="flex flex-col gap-1" role="radiogroup" aria-labelledby="n-digest">
+          @for (d of digests; track d.value) {
+            <button
+              type="button"
+              role="radio"
+              class="flex cursor-pointer gap-2.5 rounded-[10px] px-3 py-2.5 text-left"
+              [class.bg-brand-50]="d.value === v.digest"
+              [attr.aria-checked]="d.value === v.digest"
+              [disabled]="saving() || v.muted"
+              (click)="save({ digest: d.value })"
+            >
+              <ng-container
+                *ngTemplateOutlet="radio; context: { $implicit: d.value === v.digest }"
+              />
+              <span>
+                <b
+                  class="block text-sm"
+                  [class.font-semibold]="d.value === v.digest"
+                  [class.font-medium]="d.value !== v.digest"
+                  >{{ d.label }}</b
+                >
+                <span class="text-xs text-muted">{{ d.hint }}</span>
+              </span>
+            </button>
+          }
+        </div>
+      </section>
+    }
+
+    @if (!v.muted) {
+      <div>
+        <ui-button
+          variant="link-danger"
+          [disabled]="saving()"
+          (click)="save({ muted: true }, 'Усі листи вимкнено')"
+          buttonClass="text-sm"
+        >
+          Вимкнути всі листи
+        </ui-button>
+      </div>
+    }
+  }
+</div>

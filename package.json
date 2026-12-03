@@ -1,0 +1,13 @@
+{
+  "name": "projects",
+  "private": true,
+  "description": "«Керування проєктами» — checks for the whole repository (backend and frontend have their own package.json)",
+  "scripts": {
+    "check:backend": "npm --prefix backend run typecheck && npm --prefix backend run lint && npm --prefix backend test",
+    "check:frontend": "npm --prefix frontend run format:check && npm --prefix frontend run test:ci && npm --prefix frontend run build",
+    "check": "npm run check:backend && npm run check:frontend",
+    "platform:sync": "node ../portal/platform/scripts/sync.mjs .",
+    "platform:check": "node ../portal/platform/scripts/sync.mjs . --check",
+    "ui:update": "npm --prefix frontend install @mr/ui@npm:@andrii2706/mr-ui@latest"
+  }
+}

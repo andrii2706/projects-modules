@@ -1,0 +1,429 @@
+<aside
+  class="ui-auth-hero hidden w-[46%] max-w-[760px] shrink-0 flex-col px-12 py-10 lg:flex xl:px-16"
+  aria-label="Про модуль"
+>
+  <!-- the deep panel of the module: the light and the dots come from .ui-auth-hero (@mr/ui) -->
+
+  <div class="relative flex items-center gap-3">
+    <app-mark [size]="40" />
+    <div class="leading-tight">
+      <p class="text-[15px] font-semibold">{{ title }}</p>
+      <p class="text-[12px] text-white/55">модуль порталу «Облік персоналу»</p>
+    </div>
+  </div>
+
+  <div class="relative my-auto py-12">
+    <app-login-preview class="mx-auto max-w-[560px]" />
+  </div>
+
+  <div class="relative max-w-[560px]">
+    <h2 class="ui-title text-[30px] leading-[1.18]">
+      {{ headline }}
+    </h2>
+    <ul class="mt-6 space-y-3">
+      @for (f of features; track f) {
+        <li class="flex items-start gap-3 text-[15px] text-white/80">
+          <span
+            class="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-white/10"
+            aria-hidden="true"
+          >
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="m5 12 5 5L20 7" />
+            </svg>
+          </span>
+          {{ f }}
+        </li>
+      }
+    </ul>
+  </div>
+</aside>
+
+<main class="flex min-w-0 flex-1 flex-col">
+  <header class="flex items-center gap-3 px-5 pt-5 sm:px-8 lg:hidden">
+    <app-mark [size]="36" />
+    <span class="text-[15px] font-semibold">{{ title }}</span>
+  </header>
+
+  <div class="flex flex-1 items-center justify-center px-5 py-10 sm:px-8">
+    <div class="w-full max-w-[400px]">
+      @switch (step()) {
+        @case ('password') {
+          <h1 class="text-[30px] leading-tight font-semibold tracking-tight">Вхід</h1>
+          <p class="mt-2 text-[15px] text-muted">Email і пароль вашого облікового запису.</p>
+
+          @if (idle() && !portalDown()) {
+            <ui-alert class="mt-6" tone="warning" heading="Сеанс завершено">
+              Ви не працювали в системі 10 хвилин. Увійдіть знову — відкриється сторінка, на якій ви
+              були.
+            </ui-alert>
+          }
+          @if (portalDown()) {
+            <ui-alert class="mt-6" tone="warning" heading="Портал не відповідає">
+              Вхід зараз неможливий — спробуйте за хвилину.
+            </ui-alert>
+          }
+
+          <form method="post" class="mt-7 space-y-5" (submit)="submit($event)" novalidate>
+            <div>
+              <label class="label" for="login-email">Email</label>
+              <input
+                id="login-email"
+                class="input h-11 px-3.5 text-[15px]"
+                type="email"
+                name="email"
+                autocomplete="username"
+                inputmode="email"
+                placeholder="name@company.ua"
+                [value]="email()"
+                (input)="email.set($any($event.target).value)"
+                [attr.aria-invalid]="touched() && !!emailProblem()"
+                aria-describedby="login-email-error"
+              />
+              @if (touched() && emailProblem()) {
+                <p id="login-email-error" class="mt-1.5 text-[13px] text-danger">
+                  {{ emailProblem() }}
+                </p>
+              }
+            </div>
+            <div>
+              <label class="label" for="login-password">Пароль</label>
+              <div class="relative">
+                <input
+                  id="login-password"
+                  class="input h-11 px-3.5 pr-12 text-[15px]"
+                  [type]="showPassword() ? 'text' : 'password'"
+                  name="password"
+                  autocomplete="current-password"
+                  [value]="password()"
+                  (input)="password.set($any($event.target).value)"
+                  [attr.aria-invalid]="touched() && !!passwordProblem()"
+                  aria-describedby="login-password-error"
+                />
+                <ui-icon-button
+                  class="absolute top-1/2 right-1.5 -translate-y-1/2"
+                  type="button"
+                  [label]="showPassword() ? 'Сховати пароль' : 'Показати пароль'"
+                  [pressed]="showPassword()"
+                  (click)="showPassword.update((v) => !v)"
+                >
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+                    <circle cx="12" cy="12" r="3" />
+                    @if (showPassword()) {
+                      <path d="M4 4l16 16" />
+                    }
+                  </svg>
+                </ui-icon-button>
+              </div>
+              @if (touched() && passwordProblem()) {
+                <p id="login-password-error" class="mt-1.5 text-[13px] text-danger">
+                  {{ passwordProblem() }}
+                </p>
+              }
+            </div>
+            @if (error()) {
+              <ui-alert>{{ error() }}</ui-alert>
+            }
+            <ui-button
+              class="w-full"
+              variant="primary"
+              [busy]="busy()"
+              type="submit"
+              [disabled]="busy()"
+              buttonClass="h-11 text-[15px]"
+            >
+              {{ busy() ? 'Перевіряємо…' : 'Увійти' }}
+            </ui-button>
+          </form>
+
+          <p class="mt-4 text-center text-[14px]">
+            <a routerLink="/forgot" class="cursor-pointer">Забули пароль?</a>
+          </p>
+
+          @if (options().portal) {
+            <div class="mt-6 flex items-center gap-3 text-[12px] text-muted" aria-hidden="true">
+              <span class="h-px flex-1 bg-line"></span>або<span class="h-px flex-1 bg-line"></span>
+            </div>
+            <ui-button class="mt-4 w-full" (click)="viaPortal()" buttonClass="h-11 text-[15px]">
+              Увійти через портал «Облік персоналу»
+            </ui-button>
+          }
+
+          @if (options().signup) {
+            <p class="mt-8 border-t border-line pt-5 text-[13px] leading-relaxed text-muted">
+              Компанія ще не працює в модулі?
+              <a routerLink="/signup" class="cursor-pointer">Зареєструвати компанію</a>
+            </p>
+          }
+        }
+
+        @case ('code') {
+          <h1 class="text-[30px] leading-tight font-semibold tracking-tight">Код з телефону</h1>
+          <ng-container *ngTemplateOutlet="account" />
+          <p class="mt-5 text-[15px] text-muted">
+            @if (recovery()) {
+              Введіть один із резервних кодів (XXXX-XXXX) — кожен діє один раз.
+            } @else {
+              Відкрийте застосунок кодів (Google Authenticator, Microsoft Authenticator…) і введіть
+              6 цифр.
+            }
+          </p>
+          <ng-container *ngTemplateOutlet="codeForm" />
+          <ui-button class="mt-4 -ml-3" variant="ghost" size="sm" (click)="toggleRecovery()">
+            {{ recovery() ? 'Ввести код з застосунку' : 'Немає телефону? Резервний код' }}
+          </ui-button>
+        }
+
+        @case ('setup') {
+          <h1 class="text-[30px] leading-tight font-semibold tracking-tight">Захист входу</h1>
+          <ng-container *ngTemplateOutlet="account" />
+          <p class="mt-5 text-[15px] text-muted">
+            Обліковий запис зберігає персональні дані, тому вхід — ще й з кодом з телефону. Це
+            налаштовується один раз.
+          </p>
+          @if (setup(); as s) {
+            <div class="mt-5 flex items-center gap-5 rounded-2xl border border-line bg-surface p-4">
+              <ui-qr-code class="size-36 shrink-0" [qr]="s.qr" />
+              <ol class="space-y-2.5 text-[13px] leading-snug text-muted">
+                <li>
+                  <b class="font-medium text-ink">1.</b> Встановіть застосунок кодів (Google чи
+                  Microsoft Authenticator).
+                </li>
+                <li><b class="font-medium text-ink">2.</b> Відскануйте цей QR-код.</li>
+                <li><b class="font-medium text-ink">3.</b> Введіть 6 цифр, які він покаже.</li>
+              </ol>
+            </div>
+            <details class="mt-3 text-[13px]">
+              <summary class="cursor-pointer text-muted hover:text-ink">
+                Не сканується? Ключ для ручного введення
+              </summary>
+              <p
+                class="mt-2 rounded-lg bg-sunken px-3 py-2 font-mono text-[13px] break-all select-all"
+              >
+                {{ groupedSecret(s.secret) }}
+              </p>
+            </details>
+          }
+          <ng-container *ngTemplateOutlet="codeForm" />
+        }
+
+        @case ('codes') {
+          <h1 class="text-[30px] leading-tight font-semibold tracking-tight">Резервні коди</h1>
+          <p class="mt-2 text-[15px] text-muted">
+            Якщо телефон загубиться, увійти можна буде одним із цих кодів. Збережіть їх зараз —
+            більше вони не покажуться.
+          </p>
+          <ol
+            class="mt-5 grid grid-cols-2 gap-x-6 gap-y-2 rounded-2xl border border-line bg-surface p-5 font-mono text-[15px]"
+          >
+            @for (c of recoveryCodes(); track c; let i = $index) {
+              <li class="flex gap-2">
+                <span class="w-5 text-right text-muted/60">{{ i + 1 }}</span>{{ c }}
+              </li>
+            }
+          </ol>
+          <ui-button class="mt-3 w-full" (click)="saveCodes()" buttonClass="h-10">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+            </svg>
+            Зберегти у файл
+          </ui-button>
+          <label class="mt-5 flex cursor-pointer items-start gap-2.5 text-[15px]">
+            <input
+              type="checkbox"
+              class="checkbox mt-1"
+              [checked]="saved()"
+              (change)="saved.set($any($event.target).checked)"
+            />
+            Я зберіг коди в надійному місці
+          </label>
+          <ui-button
+            class="mt-5 w-full"
+            variant="primary"
+            [disabled]="!saved()"
+            (click)="codesSaved()"
+            buttonClass="h-11 text-[15px]"
+          >
+            Продовжити
+          </ui-button>
+        }
+
+        @case ('change') {
+          <h1 class="text-[30px] leading-tight font-semibold tracking-tight">Новий пароль</h1>
+          <p class="mt-2 text-[15px] text-muted">
+            Пароль тимчасовий або застарів — задайте свій. Він діятиме для всіх модулів.
+          </p>
+          <form method="post" class="mt-7 space-y-5" (submit)="changePassword($event)" novalidate>
+            <input type="email" name="email" autocomplete="username" [value]="email()" hidden />
+            <div>
+              <label class="label" for="login-new">Новий пароль</label>
+              <input
+                id="login-new"
+                class="input h-11 px-3.5 text-[15px]"
+                type="password"
+                name="new-password"
+                autocomplete="new-password"
+                aria-describedby="login-new-hint"
+                [value]="newPassword()"
+                (input)="newPassword.set($any($event.target).value)"
+              />
+              <p id="login-new-hint" class="mt-1.5 text-[13px] text-muted">
+                Щонайменше 12 символів.
+              </p>
+            </div>
+            <div>
+              <label class="label" for="login-repeat">Ще раз</label>
+              <input
+                id="login-repeat"
+                class="input h-11 px-3.5 text-[15px]"
+                type="password"
+                name="repeat-password"
+                autocomplete="new-password"
+                [value]="repeatPassword()"
+                (input)="repeatPassword.set($any($event.target).value)"
+              />
+            </div>
+            @if (touched() && changeProblem()) {
+              <ui-alert>{{ changeProblem() }}</ui-alert>
+            } @else if (error()) {
+              <ui-alert>{{ error() }}</ui-alert>
+            }
+            <ui-button
+              class="w-full"
+              variant="primary"
+              [busy]="busy()"
+              type="submit"
+              [disabled]="busy()"
+              buttonClass="h-11 text-[15px]"
+            >
+              {{ busy() ? 'Зберігаємо…' : 'Зберегти й увійти' }}
+            </ui-button>
+          </form>
+        }
+
+        @case ('blocked') {
+          <span
+            class="grid size-12 place-items-center rounded-2xl bg-brand-100 text-brand-700"
+            aria-hidden="true"
+          >
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="4" y="11" width="16" height="10" rx="2" />
+              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
+          </span>
+          <h1 class="mt-5 text-[30px] leading-tight font-semibold tracking-tight">
+            Модуль недоступний
+          </h1>
+          <p class="mt-2 text-[15px] text-muted" role="status">
+            {{ blockedMessage() || 'Перевіряємо доступ…' }}
+          </p>
+          <div class="mt-7 space-y-3">
+            @if (blockedAction(); as a) {
+              <a uiButton="primary" class="h-11 w-full text-[15px]" [href]="a.path">{{
+                a.label
+              }}</a>
+            }
+            <a
+              uiButton="secondary"
+              class="h-11 w-full text-[15px]"
+              href="/"
+              uiLeave="Портал"
+              uiLeaveApp="portal"
+              >На портал</a
+            >
+            <ui-button class="w-full" variant="ghost" (click)="otherAccount()">
+              Увійти іншим обліковим записом
+            </ui-button>
+          </div>
+        }
+      }
+    </div>
+  </div>
+
+  <footer class="px-5 pb-5 text-center text-[12px] text-muted sm:px-8">{{ copyright }}</footer>
+</main>
+
+<!-- the account being signed in on the code steps: who, and a way back to another one -->
+<ng-template #account>
+  <div
+    class="mt-4 inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-surface py-1 pr-1 pl-3 text-[13px]"
+  >
+    <span class="truncate">{{ email() }}</span>
+    <ui-button variant="ghost" size="sm" (click)="back()" buttonClass="rounded-full! px-2.5! py-1!">
+      Змінити
+    </ui-button>
+  </div>
+</ng-template>
+
+<ng-template #codeForm>
+  <form method="post" class="mt-6 space-y-5" (submit)="sendCode($event)" novalidate>
+    <div>
+      <label class="label" for="login-code">{{
+        recovery() ? 'Резервний код' : 'Код із застосунку'
+      }}</label>
+      <input
+        id="login-code"
+        class="input h-14 text-center placeholder:text-muted/40 font-mono text-[24px] tracking-[0.35em]"
+        type="text"
+        name="one-time-code"
+        [attr.inputmode]="recovery() ? 'text' : 'numeric'"
+        autocomplete="one-time-code"
+        [attr.placeholder]="recovery() ? 'XXXX-XXXX' : '000000'"
+        [attr.maxlength]="recovery() ? 9 : 7"
+        [value]="code()"
+        (input)="code.set($any($event.target).value)"
+      />
+    </div>
+    @if (error()) {
+      <ui-alert>{{ error() }}</ui-alert>
+    }
+    <ui-button
+      class="w-full"
+      variant="primary"
+      [busy]="busy()"
+      type="submit"
+      [disabled]="busy() || !codeReady()"
+      buttonClass="h-11 text-[15px]"
+    >
+      {{ busy() ? 'Перевіряємо…' : 'Підтвердити' }}
+    </ui-button>
+  </form>
+</ng-template>

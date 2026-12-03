@@ -1,0 +1,245 @@
+# Deploys «Керування проєктами» to Cloud Run «projects» (nginx + pages + API + Cloud SQL Auth Proxy in one service).
+#
+#   push to main      → dev
+#   tag vX.Y.Z-rc.N   → uat
+#   tag vX.Y.Z        → prod (waits for an approval in the environment «prod»)
+#   Actions → Deploy → Run workflow — the same by hand (uat/prod — only from a tag, chosen in «Use workflow from»)
+#
+# The environments, their variables and the access to Google Cloud — infra/bootstrap.sh and infra/github.sh of
+# the portal repository (docs/PLATFORM-DEPLOY.md there). No key is stored in GitHub: Workload Identity
+# Federation; the secrets stay in Secret Manager and are read by Cloud Run itself.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Середовище
+        type: choice
+        options: [dev, uat, prod]
+        default: dev
+
+permissions:
+  contents: read
+
+env:
+  APP: projects
+  SQL_PROXY_IMAGE: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.14.1
+  # the secrets of the migration job (the API itself takes them from deploy/cloudrun.yaml)
+  JOB_SECRETS: >-
+    DATABASE_URL=PROJECTS_DATABASE_URL:latest,SESSION_SECRET=PROJECTS_SESSION_SECRET:latest,DATA_ENCRYPTION_KEY=PROJECTS_DATA_ENCRYPTION_KEY:latest,PORTAL_TICKET_JWKS=PORTAL_TICKET_JWKS:latest
+
+jobs:
+  plan:
+    name: Куди розгортати
+    runs-on: ubuntu-latest
+    outputs:
+      env: ${{ steps.pick.outputs.env }}
+    steps:
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT: ${{ inputs.environment }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          # set by infra/github.sh: the environments that already exist
+          READY: ${{ vars.DEPLOY_ENVS }}
+        run: |
+          target=""
+          if [ "$EVENT" = workflow_dispatch ]; then
+            target="$INPUT"
+            if [ "$target" != dev ] && [ "$REF_TYPE" != tag ]; then
+              echo "::error::${target} розгортається лише з тегу: Run workflow → Use workflow from → Tags"; exit 1
+            fi
+          elif [ "$REF_TYPE" = tag ] && [[ "$REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+            target=uat
+          elif [ "$REF_TYPE" = tag ] && [[ "$REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            target=prod
+          elif [ "$REF_TYPE" = branch ] && [ "$REF_NAME" = main ]; then
+            target=dev
+          fi
+          if [ -z "$target" ]; then
+            echo "::notice::${REF_NAME} — не реліз (теги: vX.Y.Z-rc.N → uat, vX.Y.Z → prod), деплою немає"
+          elif [[ " $READY " != *" $target "* ]]; then
+            echo "::notice::Середовище ${target} ще не налаштоване (infra/bootstrap.sh і infra/github.sh ${target} у репозиторії порталу) — деплой пропущено"
+            target=""
+          fi
+          echo "env=$target" >> "$GITHUB_OUTPUT"
+
+  checks:
+    name: Перевірки перед деплоєм
+    needs: plan
+    if: needs.plan.outputs.env != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: API
+        working-directory: backend
+        run: npm ci --legacy-peer-deps && npm run typecheck && npm run lint && npm test && npm run build
+      - name: Сторінки
+        working-directory: frontend
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm ci && npm run test:ci && npm run build
+
+  deploy:
+    name: Деплой у ${{ needs.plan.outputs.env }}
+    needs: [plan, checks]
+    runs-on: ubuntu-latest
+    environment: ${{ needs.plan.outputs.env }}
+    concurrency:
+      group: deploy-projects-${{ needs.plan.outputs.env }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+      packages: read
+    env:
+      ENV_NAME: ${{ needs.plan.outputs.env }}
+      REGION: ${{ vars.GCP_REGION }}
+      REGISTRY: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/platform
+      COMMIT: ${{ github.sha }}
+    steps:
+      - name: Змінні середовища
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          GCP_DEPLOY_SA: ${{ vars.GCP_DEPLOY_SA }}
+          GCP_RUN_SA: ${{ vars.GCP_RUN_SA }}
+          GCP_SQL_INSTANCE: ${{ vars.GCP_SQL_INSTANCE }}
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+        run: |
+          missing=""
+          for v in GCP_PROJECT_ID GCP_REGION GCP_WIF_PROVIDER GCP_DEPLOY_SA GCP_RUN_SA GCP_SQL_INSTANCE APP_DOMAIN; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Середовище ${ENV_NAME}: бракує змінних:${missing} — ./infra/github.sh ${ENV_NAME} (репозиторій порталу)"; exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Образи → Artifact Registry
+        env:
+          # @andrii2706/mr-ui from GitHub Packages — only while building, never in a layer of the image
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          docker build -t "${REGISTRY}/projects-api:${COMMIT}" backend
+          docker build --secret id=npm_token,env=NODE_AUTH_TOKEN -t "${REGISTRY}/projects-web:${COMMIT}" frontend
+          docker build -t "${REGISTRY}/projects-gateway:${COMMIT}" gateway
+          for part in api web gateway; do docker push "${REGISTRY}/projects-${part}:${COMMIT}"; done
+
+      # Before the new revision gets the traffic. A failed migration stops here: the running version stays.
+      - name: Міграції БД (Cloud Run Job)
+        run: |
+          gcloud run jobs deploy projects-migrate --image "${REGISTRY}/projects-api:${COMMIT}" --region "$REGION" \
+            --service-account "${{ vars.GCP_RUN_SA }}" --set-cloudsql-instances "${{ vars.GCP_SQL_INSTANCE }}" \
+            --set-secrets "$JOB_SECRETS" --set-env-vars NODE_ENV=production,DB_MIGRATIONS_RUN=false \
+            --command node --args dist/database/migrate.js --max-retries 0 --task-timeout 10m --quiet
+          gcloud run jobs execute projects-migrate --region "$REGION" --wait
+
+      - name: Cloud Run «projects»
+        env:
+          IMAGE_GATEWAY: ${{ env.REGISTRY }}/projects-gateway:${{ github.sha }}
+          IMAGE_WEB: ${{ env.REGISTRY }}/projects-web:${{ github.sha }}
+          IMAGE_API: ${{ env.REGISTRY }}/projects-api:${{ github.sha }}
+          RUN_SA: ${{ vars.GCP_RUN_SA }}
+          SQL_INSTANCE: ${{ vars.GCP_SQL_INSTANCE }}
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+          BANK_PROVIDER: ${{ vars.BANK_PROVIDER }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          # the self sign-up of companies (false — closed)
+          SIGNUP_OPEN: ${{ vars.SIGNUP_OPEN || 'true' }}
+          TRUST_PROXY_HOPS: ${{ vars.TRUST_PROXY_HOPS || '3' }}
+          MIN_INSTANCES: ${{ vars.MIN_INSTANCES || '0' }}
+          MAX_INSTANCES: ${{ vars.MAX_INSTANCES || '2' }}
+        run: |
+          # only these names are filled in (nothing else in the template looks like a variable)
+          NAMES="ENV_NAME COMMIT IMAGE_GATEWAY IMAGE_WEB IMAGE_API SQL_PROXY_IMAGE RUN_SA SQL_INSTANCE \
+            APP_DOMAIN BANK_PROVIDER SIGNUP_OPEN TRUST_PROXY_HOPS MIN_INSTANCES MAX_INSTANCES"
+          # shellcheck disable=SC2086 # the names are split on purpose
+          envsubst "$(printf '$%s ' $NAMES)" < deploy/cloudrun.yaml > "$RUNNER_TEMP/service.yaml"
+          if grep -n '^[^#]*[$][{]' "$RUNNER_TEMP/service.yaml"; then echo "::error::Незаповнені значення в deploy/cloudrun.yaml"; exit 1; fi
+          # optional settings → the API container (YAML-aware: yq is on the GitHub runners)
+          api_env() {
+            NAME="$1" VALUE="$2" yq -i '(.spec.template.spec.containers[] | select(.name == "api") | .env) += [{"name": strenv(NAME), "value": strenv(VALUE)}]' "$RUNNER_TEMP/service.yaml"
+          }
+          api_secret() {
+            NAME="$1" SECRET="$2" yq -i '(.spec.template.spec.containers[] | select(.name == "api") | .env) += [{"name": strenv(NAME), "valueFrom": {"secretKeyRef": {"name": strenv(SECRET), "key": "latest"}}}]' "$RUNNER_TEMP/service.yaml"
+          }
+          # the mail is optional: the secret SMTP_URL (Secret Manager) + the variable MAIL_FROM
+          if gcloud secrets describe SMTP_URL >/dev/null 2>&1; then
+            api_secret SMTP_URL SMTP_URL
+            [ -z "$MAIL_FROM" ] || api_env MAIL_FROM "$MAIL_FROM"
+          else
+            echo "::warning::Секрету SMTP_URL немає — листи (вхід, запрошення, рахунки, сповіщення) не надсилаються"
+          fi
+          # waits until the new revision is ready; a revision that does not start never gets the traffic
+          gcloud run services replace "$RUNNER_TEMP/service.yaml" --region "$REGION" --quiet
+          echo "Ревізія: $(gcloud run services describe projects --region "$REGION" --format='value(status.latestReadyRevisionName)')"
+
+      # The statement of the bank: on working days every half an hour from 9:00 to 18:30 (Kyiv). Every call does
+      # the reading that is due (9:00 — yesterday and the weekend, 17:00 — today) once; the rest answer at once.
+      # Cloud Scheduler calls *.run.app straight (inside Google); from the internet this path is closed.
+      - name: Розклад перевірки оплат (Cloud Scheduler)
+        run: |
+          URL="$(gcloud run services describe projects --region "$REGION" --format='value(status.url)')"
+          TOKEN="$(gcloud secrets versions access latest --secret PROJECTS_BANK_TICK_TOKEN)"
+          echo "::add-mask::$TOKEN"
+          JOB=projects-bank-tick
+          if gcloud scheduler jobs describe "$JOB" --location "$REGION" >/dev/null 2>&1; then
+            gcloud scheduler jobs update http "$JOB" --location "$REGION" --schedule "0,30 9-18 * * 1-5" \
+              --time-zone "Europe/Kyiv" --uri "${URL}/projects/api/internal/bank/tick" --http-method POST \
+              --update-headers "X-Bank-Token=${TOKEN}" --attempt-deadline 300s --quiet >/dev/null
+          else
+            gcloud scheduler jobs create http "$JOB" --location "$REGION" --schedule "0,30 9-18 * * 1-5" \
+              --time-zone "Europe/Kyiv" --uri "${URL}/projects/api/internal/bank/tick" --http-method POST \
+              --headers "X-Bank-Token=${TOKEN}" --attempt-deadline 300s --quiet >/dev/null
+          fi
+          echo "Перевірка оплат: пн–пт, 9:00–18:30 кожні пів години (Київ)"
+
+      # The letters of the notifications go out once a minute (a quiet instance does nothing — the call is short)
+      - name: Розклад сповіщень (Cloud Scheduler)
+        run: |
+          URL="$(gcloud run services describe projects --region "$REGION" --format='value(status.url)')"
+          TOKEN="$(gcloud secrets versions access latest --secret PROJECTS_NOTIFY_TICK_TOKEN)"
+          echo "::add-mask::$TOKEN"
+          JOB=projects-notify-tick
+          if gcloud scheduler jobs describe "$JOB" --location "$REGION" >/dev/null 2>&1; then
+            gcloud scheduler jobs update http "$JOB" --location "$REGION" --schedule "* * * * *" \
+              --time-zone "Europe/Kyiv" --uri "${URL}/projects/api/internal/notifications/tick" --http-method POST \
+              --update-headers "X-Notify-Token=${TOKEN}" --attempt-deadline 120s --quiet >/dev/null
+          else
+            gcloud scheduler jobs create http "$JOB" --location "$REGION" --schedule "* * * * *" \
+              --time-zone "Europe/Kyiv" --uri "${URL}/projects/api/internal/notifications/tick" --http-method POST \
+              --headers "X-Notify-Token=${TOKEN}" --attempt-deadline 120s --quiet >/dev/null
+          fi
+          echo "Сповіщення: щохвилини"
+
+      - name: Перевірка через домен
+        env:
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+        run: |
+          code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "https://${APP_DOMAIN}/projects/" || true)"
+          case "$code" in
+            200 | 302) echo "https://${APP_DOMAIN}/projects/ — працює" ;;
+            # Cloud Armor may let only some countries in; GitHub runs abroad — then check it by hand
+            *) echo "::warning::https://${APP_DOMAIN}/projects/ → ${code}. Перевірте вручну (сертифікат, DNS, країни в Cloud Armor)." ;;
+          esac
