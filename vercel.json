@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "node scripts/check-npm-token.mjs && cd backend && npm ci --legacy-peer-deps --include=dev && cd ../frontend && npm ci --include=dev",
+  "installCommand": "export NODE_AUTH_TOKEN=\"${NODE_AUTH_TOKEN:-${GITHUB_TOKEN:-}}\" && node scripts/check-npm-token.mjs && cd backend && npm ci --legacy-peer-deps --include=dev && cd ../frontend && npm ci --include=dev",
   "buildCommand": "npm run vercel-build"
 }

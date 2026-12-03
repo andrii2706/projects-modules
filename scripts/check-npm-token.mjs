@@ -2,7 +2,8 @@
  * Before `npm ci` of the pages: is NODE_AUTH_TOKEN (frontend/.npmrc → @andrii2706/mr-ui on GitHub Packages)
  * a token GitHub accepts? A 401 of npm says only «unauthenticated»; this says why. The token itself is never
  * printed — only its kind, its length and what GitHub answers about it.
- * Run: node scripts/check-npm-token.mjs (vercel.json does it before the install).
+ * Run: node scripts/check-npm-token.mjs (vercel.json does it before the install; there NODE_AUTH_TOKEN falls back to
+ * GITHUB_TOKEN when only that one is set).
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -19,9 +20,15 @@ const note = (msg) => console.log(`  ${msg}`);
 const raw = process.env.NODE_AUTH_TOKEN;
 console.log('▸ Токен для @mr/ui (GitHub Packages)');
 if (!raw) {
+  // the names only (never the values): a variable named otherwise, or set for another environment, shows here
+  const names = Object.keys(process.env)
+    .filter((k) => /TOKEN|NPM|GITHUB/i.test(k) && !k.startsWith('VERCEL_') && process.env[k])
+    .sort();
   fail(
-    'змінної немає в цьому деплої. Vercel → Settings → Environment Variables: додайте NODE_AUTH_TOKEN і позначте ' +
-      'середовище цього деплою (Production для main, Preview для інших гілок), потім Redeploy без кешу.',
+    'змінної немає в цьому деплої (ні NODE_AUTH_TOKEN, ні GITHUB_TOKEN). ' +
+      `Змінні з «TOKEN/NPM/GITHUB» у назві, які Vercel передав: ${names.join(', ') || 'жодної'}. ` +
+      'Vercel → Settings → Environment Variables: назва NODE_AUTH_TOKEN, позначте Production (деплой main) і Preview, ' +
+      'збережіть, потім Deployments → Redeploy.',
   );
 }
 const token = raw.trim().replace(/^["']|["']$/g, '');

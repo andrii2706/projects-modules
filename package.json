@@ -9,7 +9,8 @@
     "platform:sync": "node ../portal/platform/scripts/sync.mjs .",
     "platform:check": "node ../portal/platform/scripts/sync.mjs . --check",
     "ui:update": "npm --prefix frontend install @mr/ui@npm:@andrii2706/mr-ui@latest",
-    "vercel-build": "node scripts/vercel-build.mjs"
+    "vercel-build": "node scripts/vercel-build.mjs",
+    "vercel:env": "node scripts/vercel-env.mjs"
   },
   "engines": {
     "node": "22.x"
