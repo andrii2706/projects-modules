@@ -9,6 +9,7 @@ import cookieParser from 'cookie-parser';
 import { exportJWK, generateKeyPair, SignJWT, type CryptoKey } from 'jose';
 import pg from 'pg';
 import request from 'supertest';
+import { PublicLimiter } from './auth/public-limiter.service.js';
 import { base32Decode, hotp, totpStep } from './auth/utils/totp.utils.js';
 
 /**
@@ -69,6 +70,7 @@ describe('projects — the own sign-in', () => {
     process.env['DB_MIGRATIONS_RUN'] = 'true';
     mailDir = mkdtempSync(join(tmpdir(), 'projects-own-mail-'));
     process.env['MAIL_DIR'] = mailDir;
+    process.env['ADMIN_EMAIL'] = 'chief@example.com';
     const { AppModule } = await import('./app.module.js');
     const { validationExceptionFactory } = await import('./common/validators/validation.js');
     const ref = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -291,8 +293,64 @@ describe('projects — the own sign-in', () => {
     expect(other.headers['location']).toBe('/projects/signin?reason=no-access');
   });
 
+  it('the main administrator (ADMIN_EMAIL) signs in here: his password by a link, any company, everything', async () => {
+    if (!pgAvailable) return;
+    // made at the start without a password: the password + the code are refused until he sets one by a link
+    await http().post('/api/auth/login').send({ email: 'chief@example.com', password }).expect(401);
+    await http().post('/api/auth/password/forgot').send({ email: 'chief@example.com' }).expect(202);
+    const token = lastLink('chief@example.com', 'reset');
+    await http().post('/api/auth/password/reset').send({ token, password: 'Holovnyi-parol-2026' }).expect(200);
+    const first = await http()
+      .post('/api/auth/login')
+      .send({ email: 'chief@example.com', password: 'Holovnyi-parol-2026' })
+      .expect(200);
+    expect(first.body.twoFactor).toBe('SETUP');
+    const setup = await http().post('/api/auth/login/setup').send({ ticket: first.body.ticket }).expect(200);
+    const enabled = await http()
+      .post('/api/auth/login/enable')
+      .send({ ticket: first.body.ticket, code: code(setup.body.secret as string) })
+      .expect(200);
+    const chief = cookieOf(enabled);
+    const session = await http().get('/api/auth/session').set('Cookie', chief).expect(200);
+    expect(session.body.user).toMatchObject({ role: 'ADMIN', via: 'login', support: null });
+    expect(session.body.user.legalEntityName).toBeTruthy();
+
+    // every company; a move to one of them is in its journal
+    const companies = await http().get('/api/auth/companies').set('Cookie', chief).expect(200);
+    const vyhadana = (companies.body as { id: string; name: string }[]).find((c) => c.name === 'ТОВ «Вигадана»')!;
+    expect(vyhadana).toBeTruthy();
+    const moved = await http()
+      .post('/api/auth/company')
+      .set('Cookie', chief)
+      .send({ legalEntityId: vyhadana.id })
+      .expect(200);
+    const inside = cookieOf(moved);
+    expect(inside).not.toBe('');
+    const now = await http().get('/api/auth/session').set('Cookie', inside).expect(200);
+    expect(now.body.user).toMatchObject({ role: 'ADMIN', legalEntityName: 'ТОВ «Вигадана»' });
+
+    // he sees and changes everything there, the access too
+    const projects = await http().get('/api/projects').set('Cookie', inside).expect(200);
+    expect((projects.body as { key: string }[]).map((p) => p.key)).toContain('ВК');
+    const list = await http().get('/api/access').set('Cookie', inside).expect(200);
+    expect(list.body.accounts.map((a: { email: string }) => a.email)).not.toContain('chief@example.com');
+    await http()
+      .post('/api/access/invitations')
+      .set('Cookie', inside)
+      .send({ email: 'accountant@example.com', role: 'HR' })
+      .expect(201);
+
+    // the others never get the list of the companies nor move
+    await http()
+      .get('/api/auth/companies')
+      .set('Cookie', head)
+      .expect((r) => expect([401, 403]).toContain(r.status));
+  });
+
   it('wrong passwords in a row lock the account', async () => {
     if (!pgAvailable) return;
+    // a fresh window of the limit of the address (the tests before signed in many times from the same one)
+    (app.get(PublicLimiter) as unknown as { hits: Map<string, unknown> }).hits.clear();
     for (let i = 0; i < 4; i++) {
       await http()
         .post('/api/auth/login')

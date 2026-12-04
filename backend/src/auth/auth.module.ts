@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccessModule } from '../access/access.module.js';
 import { AccountsService } from './accounts.service.js';
+import { AdminBootstrap } from './admin-bootstrap.service.js';
 import { AuthController } from './auth.controller.js';
 import { AccessInvitation } from './entities/access-invitation.entity.js';
 import { PasswordReset } from './entities/password-reset.entity.js';
@@ -28,6 +29,7 @@ import { TicketLedger } from './ticket-ledger.service.js';
     LoginService,
     AccountsService,
     PublicLimiter,
+    AdminBootstrap,
     { provide: APP_GUARD, useClass: SessionGuard },
   ],
   exports: [SessionService],

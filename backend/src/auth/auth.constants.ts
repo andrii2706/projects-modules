@@ -15,11 +15,13 @@ export const JWKS_CACHE_MS = 10 * 60_000;
  */
 export const ENTRY_COOKIE = 'mr_projects_entry';
 
-/** The roles of the people of a company in this module (the main administrator — ADMIN — only via the CLI). */
+/** The roles of the people of a company in this module (the main administrator — ADMIN — by ADMIN_EMAIL or the CLI). */
 export const COMPANY_ROLES = ['ENTITY_ADMIN', 'DIRECTOR', 'HR'] as const;
 /** Who invites people, changes their roles and switches them off: the heads of the company. */
 export const ACCESS_MANAGER_ROLES: readonly string[] = ['ENTITY_ADMIN', 'DIRECTOR'];
 export const ADMIN_ROLE = 'ADMIN';
+/** What the main administrator opens while the module has no company yet: his session and «Оплати модуля». */
+export const ADMIN_OPEN_PATHS: readonly string[] = ['/api/auth', '/api/billing/vendor'];
 /** An invitation waits so many days for the first entrance. */
 export const INVITATION_DAYS = 14;
 /** The support access of the main administrator — read-only: only these methods pass. */

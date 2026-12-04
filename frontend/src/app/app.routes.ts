@@ -1,5 +1,6 @@
 import type { Routes } from '@angular/router';
 import { sessionGuard } from './shared/guards/session.guard';
+import { termsGuard } from './shared/guards/terms.guard';
 
 const T = 'Керування проєктами';
 
@@ -44,6 +45,11 @@ export const routes: Routes = [
       import('./pages/unsubscribe/unsubscribe.component').then((m) => m.UnsubscribeComponent),
   },
   {
+    path: 'offer',
+    title: `Публічна оферта · ${T}`,
+    loadComponent: () => import('./pages/offer/offer.component').then((m) => m.OfferComponent),
+  },
+  {
     path: 'signin',
     title: `Вхід · ${T}`,
     loadComponent: () => import('./pages/signin/signin.component').then((m) => m.SignInComponent),
@@ -51,8 +57,14 @@ export const routes: Routes = [
   {
     path: '',
     canActivate: [sessionGuard],
+    canActivateChild: [termsGuard],
     loadComponent: () => import('./layout/shell/shell.component').then((m) => m.ShellComponent),
     children: [
+      {
+        path: 'terms',
+        title: `Оферта · ${T}`,
+        loadComponent: () => import('./pages/terms/terms.component').then((m) => m.TermsComponent),
+      },
       {
         path: '',
         pathMatch: 'full',

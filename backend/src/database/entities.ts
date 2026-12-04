@@ -4,6 +4,7 @@ import { BankTransaction } from '../billing/entities/bank-transaction.entity.js'
 import { BillingInvoice } from '../billing/entities/billing-invoice.entity.js';
 import { BillingSettings } from '../billing/entities/billing-settings.entity.js';
 import { BillingSubscription } from '../billing/entities/billing-subscription.entity.js';
+import { OfferSignature } from '../billing/entities/offer-signature.entity.js';
 import { AccessInvitation } from '../auth/entities/access-invitation.entity.js';
 import { Account } from '../auth/entities/account.entity.js';
 import { LegalEntity } from '../auth/entities/legal-entity.entity.js';
@@ -40,4 +41,5 @@ export const ENTITIES = [
   BillingSettings,
   BankTransaction,
   BankSyncRun,
+  OfferSignature,
 ];

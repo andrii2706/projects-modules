@@ -48,6 +48,8 @@ export interface SessionView {
         /** How the company works with projects — the words of the module (it | audit | legal | general). */
         industry: string;
         industryChosen: boolean;
+        /** The company accepted the public offer in force (or it is not required) — false: only the offer page. */
+        termsAccepted: boolean;
       })
     | null;
 }
@@ -139,4 +141,11 @@ export interface AccessInvitationView {
 export interface SupportVisit {
   at: string;
   reason: string;
+}
+
+/** GET api/auth/companies — the companies the main administrator moves between. */
+export interface AdminCompany {
+  id: string;
+  name: string;
+  edrpou: string;
 }

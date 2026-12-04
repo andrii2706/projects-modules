@@ -1,0 +1,94 @@
+@if (widgetConfig().enabled) {
+  <div class="mb-4 inline-flex rounded-lg bg-sunken p-1 text-sm" role="tablist">
+    <button
+      type="button"
+      role="tab"
+      class="cursor-pointer rounded-md px-3 py-1"
+      [class]="mode() === 'widget' ? 'bg-surface font-medium shadow-sm' : 'text-muted'"
+      [attr.aria-selected]="mode() === 'widget'"
+      (click)="setMode('widget')"
+    >
+      Ключ КЕП тут
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="cursor-pointer rounded-md px-3 py-1"
+      [class]="mode() === 'upload' ? 'bg-surface font-medium shadow-sm' : 'text-muted'"
+      [attr.aria-selected]="mode() === 'upload'"
+      (click)="setMode('upload')"
+    >
+      Файл підпису .p7s
+    </button>
+  </div>
+}
+
+@if (mode() === 'widget' && widgetConfig().enabled) {
+  <p class="text-sm text-muted">
+    Віджет ІІТ працює з файловими ключами будь-якого кваліфікованого надавача, захищеними носіями й
+    хмарними КЕП (зокрема Дія.Підпис). Ключ і пароль обробляються у фреймі ІІТ — застосунок їх не
+    отримує.
+  </p>
+  <div
+    [id]="containerId"
+    class="mt-3 overflow-hidden rounded-lg border border-line [&>iframe]:h-[560px] [&>iframe]:w-full"
+    [class.hidden]="stage() === 'idle'"
+  ></div>
+  <div class="mt-3 flex flex-wrap gap-2">
+    @switch (stage()) {
+      @case ('idle') {
+        <ui-button variant="primary" (click)="readKey()" icon="key"> Зчитати ключ </ui-button>
+      }
+      @case ('reading') {
+        <ui-button variant="ghost" (click)="reset()"> Скасувати </ui-button>
+      }
+      @default {
+        <ui-button
+          variant="primary"
+          [busy]="busy()"
+          [disabled]="busy() || stage() === 'signing'"
+          (click)="signHere()"
+          icon="signature"
+        >
+          {{ busy() || stage() === 'signing' ? 'Підписуємо й перевіряємо…' : 'Підписати' }}
+        </ui-button>
+        <ui-button variant="ghost" (click)="reset()"> Інший ключ </ui-button>
+      }
+    }
+  </div>
+} @else {
+  <ol class="list-decimal space-y-2 pl-5 text-sm">
+    <li>
+      <button
+        type="button"
+        class="cursor-pointer font-medium text-brand-600 hover:underline"
+        (click)="download()"
+      >
+        <ui-icon name="download" [size]="14" /> Завантажте файл {{ document().fileName }}
+      </button>
+    </li>
+    <li>
+      Підпишіть його КЕП ({{ signer() }}) будь-яким засобом:
+      @for (t of tools; track t.url; let last = $last) {
+        <a
+          class="text-brand-600 hover:underline"
+          [href]="t.url"
+          target="_blank"
+          rel="noopener noreferrer"
+          >{{ t.label }}</a>{{ last ? ',' : ', ' }}
+      }
+      «ІІТ Користувач ЦСК», Вчасно тощо. Формат — <b>CAdES, окремий файл підпису (.p7s)</b>.
+    </li>
+    <li>Додайте отриманий файл .p7s:</li>
+  </ol>
+  <label class="btn btn-secondary mt-3 cursor-pointer" [class.opacity-60]="busy()">
+    <ui-icon name="upload" /> {{ busy() ? 'Перевіряємо…' : 'Додати файл .p7s' }}
+    <input
+      type="file"
+      class="sr-only"
+      accept=".p7s,.p7m,.sig,.pem,application/pkcs7-signature"
+      [disabled]="busy()"
+      (change)="upload($event)"
+    />
+  </label>
+}

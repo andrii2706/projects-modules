@@ -139,13 +139,16 @@ export class AccountsService {
   }
 
   // ── a new password by a link ───────────────────────────────────────────────────────────────────────────────────
-  /** The same answer always; the letter goes only to an active account of a company (also one from the portal). */
+  /**
+   * The same answer always; the letter goes only to an active account of a company (also one from the portal) or of
+   * the main administrator (ADMIN_EMAIL — his first password is set this way).
+   */
   async forgot(email: string, ip: string | null): Promise<{ message: string }> {
     const account = await this.accounts
       .createQueryBuilder('a')
       .where('lower(a.email) = :email', { email: lower(email) })
       .getOne();
-    if (account?.isActive && account.role !== ADMIN_ROLE && account.legalEntityId) {
+    if (account?.isActive && (account.role === ADMIN_ROLE || account.legalEntityId)) {
       await this.resets.delete({ accountId: account.id, usedAt: IsNull() });
       const { token, hash } = newLinkToken();
       await this.resets.insert({

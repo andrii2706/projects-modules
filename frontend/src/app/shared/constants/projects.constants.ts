@@ -32,6 +32,8 @@ export const AUTH_API = {
   reset: 'api/auth/password/reset',
   invitation: 'api/auth/invitation',
   acceptInvitation: 'api/auth/invitation/accept',
+  companies: 'api/auth/companies',
+  company: 'api/auth/company',
 } as const;
 
 /** The rule of a new password, said under the field (the API checks the same). */

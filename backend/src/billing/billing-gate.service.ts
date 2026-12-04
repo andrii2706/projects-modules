@@ -7,6 +7,7 @@ import type { BillingGate } from '../shared/interfaces/billing.interface.js';
 import { GATE_CACHE_MS } from './billing.constants.js';
 import { BillingSubscription } from './entities/billing-subscription.entity.js';
 import { gateOf, kyivToday, subscriptionState } from './utils/billing.utils.js';
+import { OfferGateService } from './offer-gate.service.js';
 
 /**
  * Asked by the guard on every request of a company: may it work — a company that pays this module itself must
@@ -53,11 +54,11 @@ export class BillingGateService {
   }
 }
 
-/** Global: the guard of every route asks it. */
+/** Global: the guard of every route asks it (the payment and the offer). */
 @Global()
 @Module({
   imports: [TypeOrmModule.forFeature([LegalEntity, BillingSubscription])],
-  providers: [BillingGateService],
-  exports: [BillingGateService],
+  providers: [BillingGateService, OfferGateService],
+  exports: [BillingGateService, OfferGateService],
 })
 export class BillingGateModule {}

@@ -1,0 +1,148 @@
+<div class="mx-auto flex max-w-[980px] flex-col gap-5 pt-4">
+  <div>
+    <h1 class="ui-title text-[26px]">Публічна оферта</h1>
+    <p class="mt-1 max-w-[70ch] text-[15px] text-muted">
+      Договір про доступ до «Керування проєктами» вважається укладеним, коли
+      <b class="text-ink">керівник</b>
+      {{ data()?.status?.entityName || 'компанії' }}
+      підпише заяву про прийняття оферти своїм кваліфікованим електронним підписом (КЕП).
+    </p>
+  </div>
+
+  @if (loading()) {
+    <ui-page-loader label="Відкриваємо оферту…" />
+  } @else if (page.error()) {
+    <div class="card p-5" role="alert">
+      <p class="text-sm">Не вдалося завантажити оферту.</p>
+      <ui-button class="mt-3" (click)="page.reload()"> Спробувати ще раз </ui-button>
+    </div>
+  } @else if (data(); as d) {
+    <section class="card p-5 sm:p-8" aria-label="Текст оферти">
+      <div
+        class="max-h-[50vh] overflow-y-auto rounded-xl border border-line bg-surface p-4 sm:p-6"
+        tabindex="0"
+      >
+        <app-terms-document [doc]="d.terms" />
+      </div>
+
+      @if (d.status.signed) {
+        <p class="mt-5 rounded-xl bg-ok/10 px-4 py-3 text-sm text-ok" role="status">
+          <b class="font-semibold">Оферту підписано КЕП</b>
+          @if (d.status.signerName) {
+            ({{ d.status.signerName }})
+          }
+          @if (d.status.signedAt) {
+            {{ uaDate(d.status.signedAt) }}.
+          }
+        </p>
+      } @else if (!d.status.required) {
+        <div class="mt-5 rounded-xl border border-line bg-sunken px-4 py-3 text-sm" role="status">
+          <p class="font-medium">Підписувати оферту зараз не потрібно</p>
+          <p class="mt-1 text-muted">
+            Ваша компанія працює з модулем на умовах порталу або окремого договору.
+          </p>
+        </div>
+      } @else if (!d.status.canSign) {
+        <ui-alert class="mt-5 block" tone="warning" heading="Очікується підпис керівника">
+          Оферту від імені компанії підписує {{ d.status.headName || 'керівник' }} своїм КЕП (в
+          обліковому записі директора компанії). Щойно її буде підписано, ви зможете працювати.
+        </ui-alert>
+        <div class="mt-5 flex flex-wrap gap-2">
+          <ui-button variant="primary" [busy]="rechecking()" (click)="check()">
+            Перевірити ще раз
+          </ui-button>
+          <ui-button variant="ghost" (click)="session.logout()"> Вийти </ui-button>
+        </div>
+      } @else if (document(); as doc) {
+        <div class="mt-6 border-t border-line pt-5">
+          <h2 id="offer-sign-h" class="text-base font-semibold outline-none" tabindex="-1">
+            Підпис КЕП керівника
+          </h2>
+          <p class="mt-1 mb-4 text-sm text-muted">
+            Підписує {{ head().position }} {{ head().name }}. Система звірить підписанта з
+            керівником, зазначеним у заяві.
+          </p>
+          <app-kep-sign
+            [document]="doc"
+            [widgetConfig]="d.status.widget"
+            [busy]="checking()"
+            [signer]="head().name || 'керівник'"
+            (signed)="onSigned($event)"
+          />
+          @if (checking()) {
+            <p class="mt-3 text-sm text-muted" aria-live="polite">Перевіряємо підпис…</p>
+          }
+          <ui-button class="mt-4" variant="ghost" [disabled]="checking()" (click)="changeHead()">
+            Змінити дані керівника
+          </ui-button>
+        </div>
+      } @else {
+        <form class="mt-6 grid gap-5 border-t border-line pt-5" (submit)="form($event)" novalidate>
+          <div>
+            <h2 class="text-base font-semibold">Хто підписує</h2>
+            <p class="mt-1 text-sm text-muted">
+              Заява назве керівника компанії — саме його КЕП система прийме.
+            </p>
+          </div>
+          <div class="grid gap-5 sm:grid-cols-[1fr_220px]">
+            <div class="min-w-0">
+              <label class="label" for="offer-head">Прізвище, ім’я та по батькові керівника</label>
+              <input
+                id="offer-head"
+                class="input h-11"
+                autocomplete="name"
+                maxlength="200"
+                [value]="head().name"
+                (input)="setHead('name', $any($event.target).value)"
+                [attr.aria-invalid]="touched() && !!problems().name"
+              />
+              @if (touched() && problems().name) {
+                <p class="mt-1.5 text-[13px] text-danger">{{ problems().name }}</p>
+              }
+            </div>
+            <div>
+              <label class="label" for="offer-position">Посада</label>
+              <input
+                id="offer-position"
+                class="input h-11"
+                autocomplete="organization-title"
+                maxlength="100"
+                [value]="head().position"
+                (input)="setHead('position', $any($event.target).value)"
+                [attr.aria-invalid]="touched() && !!problems().position"
+              />
+              @if (touched() && problems().position) {
+                <p class="mt-1.5 text-[13px] text-danger">{{ problems().position }}</p>
+              }
+            </div>
+          </div>
+          <div>
+            <label class="label" for="offer-address"
+              >Місцезнаходження компанії (необов’язково)</label
+            >
+            <input
+              id="offer-address"
+              class="input h-11"
+              autocomplete="street-address"
+              maxlength="300"
+              [value]="head().address"
+              (input)="setHead('address', $any($event.target).value)"
+            />
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <ui-button type="submit" variant="primary" icon="signature" [busy]="forming()">
+              Підписати оферту КЕП
+            </ui-button>
+            <ui-button variant="ghost" (click)="session.logout()">
+              Не погоджуюсь — вийти
+            </ui-button>
+          </div>
+          <p class="text-xs text-muted">
+            Буде сформовано документ: текст оферти цієї редакції ({{ d.status.version }}) і заява
+            про її прийняття з реквізитами компанії. Його й підписує керівник.
+          </p>
+        </form>
+      }
+    </section>
+  }
+</div>

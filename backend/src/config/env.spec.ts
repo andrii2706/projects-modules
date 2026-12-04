@@ -45,6 +45,12 @@ describe('loadEnv', () => {
     expect(env.dbMigrationsRun).toBe(false);
   });
 
+  it('ADMIN_EMAIL: the main administrator — trimmed, lower case, a real email only', () => {
+    expect(loadEnv({}).adminEmail).toBe('');
+    expect(loadEnv({ ADMIN_EMAIL: '  Chief@Example.COM ' }).adminEmail).toBe('chief@example.com');
+    expect(() => loadEnv({ ADMIN_EMAIL: 'not-an-email' })).toThrow(/ADMIN_EMAIL/);
+  });
+
   it('PORTAL_TICKET_JWKS: public EC keys with a kid only', () => {
     const jwks = (keys: unknown[]) => ({ PORTAL_TICKET_JWKS: JSON.stringify({ keys }) });
     expect(() => loadEnv(jwks([{ kty: 'EC', crv: 'P-256', x: 'A', y: 'B', d: 'SECRET', kid: 'k' }]))).toThrow(

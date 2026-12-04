@@ -5,11 +5,13 @@ import {
 } from '../constants/access.constants';
 import type { SupportGrant } from '../interfaces/access.interface';
 
-/** The heads of the company manage the access to this module; a support access never does (read-only). */
+/** The heads of the company and the main administrator manage the access; a support access never does. */
 export function canManageAccess(
   user: { role: string; support?: SupportGrant | null } | null | undefined,
 ): boolean {
-  return !!user && !user.support && ACCESS_MANAGER_ROLES.includes(user.role);
+  return (
+    !!user && !user.support && (user.role === 'ADMIN' || ACCESS_MANAGER_ROLES.includes(user.role))
+  );
 }
 
 export const roleLabel = (role: string) => ROLE_LABELS[role] ?? role;

@@ -1,5 +1,6 @@
 import {
   type CanActivate,
+  ConflictException,
   type ExecutionContext,
   ForbiddenException,
   HttpException,
@@ -11,7 +12,7 @@ import { Reflector } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Response } from 'express';
 import { Repository } from 'typeorm';
-import { PUBLIC_ROUTE } from '../common/decorators/auth.decorators.js';
+import { ALLOW_PENDING_TERMS, PUBLIC_ROUTE } from '../common/decorators/auth.decorators.js';
 import type { ProjectsRequest } from '../shared/interfaces/auth.interface.js';
 import {
   GATE_MESSAGES,
@@ -21,8 +22,10 @@ import {
   VENDOR_PATH,
 } from '../billing/billing.constants.js';
 import { BillingGateService } from '../billing/billing-gate.service.js';
+import { OfferGateService } from '../billing/offer-gate.service.js';
+import { TERMS_REQUIRED, TERMS_REQUIRED_MESSAGE } from '../billing/terms.constants.js';
 import { isUnder, pathOf } from '../billing/utils/billing.utils.js';
-import { ADMIN_ROLE, READ_METHODS, SESSION_REFRESH_MINUTES } from './auth.constants.js';
+import { ADMIN_OPEN_PATHS, ADMIN_ROLE, READ_METHODS, SESSION_REFRESH_MINUTES } from './auth.constants.js';
 import { Account } from './entities/account.entity.js';
 import { SessionService } from './session.service.js';
 import { sessionHolds } from './utils/session.utils.js';
@@ -31,7 +34,8 @@ import { sessionHolds } from './utils/session.utils.js';
  * Every route needs the session of this module, except the @Public ones. The account must still be active and
  * tied to the same legal entity as at the sign-in; the cookie is renewed while the user works. A support access of
  * the main administrator: his account of this module, the company of the access, reading only — except his
- * «Оплати модуля». A company that pays this module itself and has not paid opens only the page «Оплата».
+ * «Оплати модуля». Until the head of the company signs the public offer with KEP its people open only the offer
+ * (and their session). A company that pays this module itself and has not paid opens only the page «Оплата».
  */
 @Injectable()
 export class SessionGuard implements CanActivate {
@@ -40,10 +44,12 @@ export class SessionGuard implements CanActivate {
     private readonly sessions: SessionService,
     @InjectRepository(Account) private readonly accounts: Repository<Account>,
     private readonly billing: BillingGateService,
+    private readonly offers: OfferGateService,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
-    if (this.reflector.getAllAndOverride<boolean>(PUBLIC_ROUTE, [ctx.getHandler(), ctx.getClass()])) return true;
+    const targets = [ctx.getHandler(), ctx.getClass()];
+    if (this.reflector.getAllAndOverride<boolean>(PUBLIC_ROUTE, targets)) return true;
     const req = ctx.switchToHttp().getRequest<ProjectsRequest>();
     const claims = await this.sessions.verify(req.cookies?.[this.sessions.cookieName] as string | undefined);
     const account = claims ? await this.accounts.findOneBy({ id: claims.sub }) : null;
@@ -56,6 +62,17 @@ export class SessionGuard implements CanActivate {
     const vendorWrite = account.role === ADMIN_ROLE && path.startsWith(VENDOR_PATH);
     if (support && !READ_METHODS.includes(req.method) && !vendorWrite) {
       throw new ForbiddenException('Сервісний доступ — лише перегляд');
+    }
+    // the main administrator works in a company he chose; with no company in the module yet — only his own pages
+    if (account.role === ADMIN_ROLE && !claims.ent && !isUnder(path, ADMIN_OPEN_PATHS)) {
+      throw new ConflictException('У модулі ще немає жодної компанії');
+    }
+    // the offer before anything else of the company: its head signs it with KEP (the main administrator never)
+    if (
+      !this.reflector.getAllAndOverride<boolean>(ALLOW_PENDING_TERMS, targets) &&
+      !(await this.offers.accepted({ role: account.role, legalEntityId: claims.ent }))
+    ) {
+      throw new ForbiddenException({ code: TERMS_REQUIRED, message: TERMS_REQUIRED_MESSAGE });
     }
     if (account.role !== ADMIN_ROLE && !isUnder(path, GATE_OPEN_PATHS)) {
       const gate = await this.billing.gate(claims.ent);

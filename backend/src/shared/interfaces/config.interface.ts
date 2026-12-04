@@ -37,6 +37,8 @@ export interface AppEnv {
   bankTickToken: string;
   /** A company may register itself on the sign-up page (SIGNUP_OPEN=false closes it). */
   signupOpen: boolean;
+  /** ADMIN_EMAIL: the main administrator — his account is made at the start if there is none. */
+  adminEmail: string;
   /** The key of the hashes of the recovery codes (derived from SESSION_SECRET). */
   recoveryPepper: string;
   cookieName: string;
@@ -58,4 +60,24 @@ export interface AppEnv {
   notifyTickToken: string;
   /** The key of the links «Відписатися» in the letters (derived from SESSION_SECRET). */
   unsubscribeKey: Buffer;
+  /** How the qualified e-signature of the offer is checked ('' — not configured: the offer is not required). */
+  kepVerifier: KepVerifierKind;
+  /** KEP_VERIFIER=dstu: where the list of qualified providers' certificates is taken (czo.gov.ua). */
+  kepCaUrl: string;
+  /** …and the copy put next to the API by the deploy, used when czo.gov.ua does not answer. */
+  kepCaFile: string;
+  /** Certificate status (OCSP): strict — no answer means no; lax — only «revoked» refuses. */
+  kepOcsp: KepOcspMode;
+  /** Who must sign the offer once KEP is on: every company or only those that pay this module themselves. */
+  offerRequiredFor: OfferScope;
+  /** The IIT eusign.js library (own copy, e.g. /iit/eusign.js); empty — a .p7s file only. */
+  signWidgetScriptUrl: string;
+  /** The IIT signing widget opened in a frame (e.g. https://eu.iit.com.ua/sign-widget/v20240301/). */
+  signWidgetFrameUrl: string;
 }
+
+/** dstu — jkurwa (the chain to the ЦЗО list, OCSP); basic — the structure only (local development); '' — off. */
+export type KepVerifierKind = 'dstu' | 'basic' | '';
+export type KepOcspMode = 'strict' | 'lax';
+/** all — every company signs the offer; self — only those that pay this module themselves (billingRequired). */
+export type OfferScope = 'all' | 'self';

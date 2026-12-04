@@ -41,12 +41,14 @@ step('API (NestJS → одна функція)');
 const backend = path.join(root, 'backend');
 run('npm run build', backend);
 mkdirSync(func, { recursive: true });
-// the same layout as the Docker image: dist/, assets/ (the fonts of the PDF), the production node_modules
-for (const item of ['dist', 'assets', 'package.json', 'package-lock.json']) {
+// the same layout as the Docker image: dist/, assets/ (the fonts of the PDF), the production node_modules;
+// vendor/ holds the packed fork of asn1.js (KEP) the lock installs from a file — no git, no ssh at install
+for (const item of ['dist', 'assets', 'vendor', 'package.json', 'package-lock.json']) {
   cpSync(path.join(backend, item), path.join(func, item), { recursive: true });
 }
 run('npm ci --omit=dev --legacy-peer-deps --ignore-scripts --no-audit --no-fund', func);
 rmSync(path.join(func, 'package-lock.json'));
+rmSync(path.join(func, 'vendor'), { recursive: true, force: true });
 writeFileSync(
   path.join(func, '.vc-config.json'),
   JSON.stringify(

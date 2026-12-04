@@ -165,3 +165,67 @@ export interface VendorInvoiceForm {
   total: number;
   description: string;
 }
+
+// ── the public offer ─────────────────────────────────────────────────────────────────────────────────────────────
+/** GET api/terms — the agreement (public). */
+export interface TermsDocument {
+  version: string;
+  title: string;
+  intro: string;
+  sections: TermsSection[];
+  seller: SellerDetails;
+}
+
+export interface TermsSection {
+  title: string;
+  paragraphs: string[];
+}
+
+/** The IIT signing widget (signing right on the page); off — a .p7s made by any KEP program. */
+export interface WidgetConfig {
+  enabled: boolean;
+  scriptUrl: string;
+  frameUrl: string;
+}
+
+/** GET api/terms/status — where the company of the user stands with the offer. */
+export interface OfferStatus {
+  version: string;
+  /** The offer must be signed (a KEP check is configured on the server). */
+  required: boolean;
+  signed: boolean;
+  signedAt: string | null;
+  signerName: string;
+  /** «Директор Олена Коваль» — who must sign, as the statement names him. */
+  headName: string;
+  /** The same, apart — the form of the statement starts from them. */
+  head: OfferHeadForm;
+  entityName: string;
+  /** The head of the company: forms the statement and adds the signature. */
+  canSign: boolean;
+  widget: WidgetConfig;
+}
+
+/** The head as the statement of acceptance names him, and the address of the company. */
+export interface OfferHeadForm {
+  name: string;
+  position: string;
+  address: string;
+}
+
+/** A document offered for KEP signing: the exact bytes in base64. */
+export interface SignDocument {
+  fileName: string;
+  content: string;
+}
+
+/** The statement of acceptance offered for signing. */
+export interface OfferDocument extends SignDocument {
+  id: string;
+}
+
+/** The offer page: the text and where the company stands. */
+export interface OfferPageData {
+  terms: TermsDocument;
+  status: OfferStatus;
+}

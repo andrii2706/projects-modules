@@ -17,8 +17,10 @@ import type {
   PlanCode,
   PlanOffer,
   SellerDetails,
+  TermsDocument,
   VendorCompanyRow,
 } from '../shared/interfaces/billing.interface.js';
+import { TERMS_INTRO, TERMS_SECTIONS, TERMS_TITLE, TERMS_VERSION } from './terms.constants.js';
 import { bankSourceOf } from './bank/bank-sources.js';
 import {
   BILLING_SETTINGS_ID,
@@ -157,6 +159,18 @@ export class BillingService {
 
   async settings(): Promise<BillingSettingsView> {
     return this.settingsView(await this.settingsRow());
+  }
+
+  /** The public offer: the text of the edition in force and the seller from the settings. */
+  async terms(): Promise<TermsDocument> {
+    const { seller } = await this.settings();
+    return {
+      version: TERMS_VERSION,
+      title: TERMS_TITLE,
+      intro: TERMS_INTRO.replace('{seller}', seller.name || 'Виконавець'),
+      sections: TERMS_SECTIONS,
+      seller,
+    };
   }
 
   async updateSettings(dto: BillingSettingsDto, by: ProjectsUser, ip: string | null): Promise<BillingSettingsView> {

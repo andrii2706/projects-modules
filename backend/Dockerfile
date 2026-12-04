@@ -1,6 +1,8 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package*.json ./
+# the asn1.js of the KEP check (the fork jkurwa needs) — a tarball in the repository, no git at install time
+COPY vendor ./vendor
 RUN npm ci --legacy-peer-deps
 COPY . .
 RUN npm run build && npm prune --omit=dev --legacy-peer-deps

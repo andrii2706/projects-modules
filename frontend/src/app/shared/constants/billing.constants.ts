@@ -7,6 +7,10 @@ import type {
 
 /** The error codes of the API: the company has to pay — the page «Оплата» opens. */
 export const PAYMENT_CODES = ['PLAN_REQUIRED', 'SUBSCRIPTION_EXPIRED'];
+/** The error code of the API: the head has not signed the public offer yet — the page «Оферта» opens. */
+export const TERMS_REQUIRED = 'TERMS_REQUIRED';
+/** The page of the offer inside the module (the guard and the interceptor lead there). */
+export const TERMS_PAGE = '/terms';
 
 export const PLAN_LABELS: Record<PlanCode, string> = {
   MONTHLY: 'Місячний',

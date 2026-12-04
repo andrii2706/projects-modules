@@ -1,4 +1,4 @@
-import { fileNameOf, saveBlob } from './file.utils';
+import { fileNameOf, fromBase64, saveBlob, toBase64 } from './file.utils';
 
 describe('file.utils', () => {
   it('ім’я файлу з Content-Disposition', () => {
@@ -22,5 +22,13 @@ describe('file.utils', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:x');
     click.mockRestore();
     vi.useRealTimers();
+  });
+
+  it('base64 туди й назад — ті самі байти (документ для підпису, файл підпису)', () => {
+    const text = 'Заява про прийняття оферти';
+    const bytes = new TextEncoder().encode(text);
+    const b64 = toBase64(bytes.buffer as ArrayBuffer);
+    expect(new TextDecoder().decode(fromBase64(b64))).toBe(text);
+    expect(toBase64(new ArrayBuffer(0))).toBe('');
   });
 });

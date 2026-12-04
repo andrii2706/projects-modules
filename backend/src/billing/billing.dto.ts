@@ -1,10 +1,12 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  IsBase64,
   IsBoolean,
   IsEmail,
   IsUUID,
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
@@ -12,9 +14,11 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
 import { MAX_INVOICE_MONTHS, MAX_PRICE, PLAN_CODES } from './billing.constants.js';
+import { MAX_SIGNATURE_BASE64 } from './terms.constants.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -192,4 +196,34 @@ export class PaidDto {
   @IsOptional()
   @Matches(DATE, { message: DATE_MESSAGE })
   paidAt?: string;
+}
+
+/** POST api/terms/document — the head as the statement of acceptance names him, and the address of the company. */
+export class OfferDocumentDto {
+  @Transform(trim)
+  @IsString({ message: 'Вкажіть прізвище, ім’я та по батькові керівника' })
+  @Matches(/^\S+(\s+\S+)+$/, { message: 'Вкажіть прізвище, ім’я та по батькові керівника' })
+  @MaxLength(200, { message: 'Не довше 200 символів' })
+  headName: string;
+
+  @Transform(trim)
+  @IsString({ message: 'Вкажіть посаду керівника' })
+  @MinLength(2, { message: 'Вкажіть посаду керівника' })
+  @MaxLength(100, { message: 'Не довше 100 символів' })
+  headPosition: string;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString({ message: 'Текст' })
+  @MaxLength(300, { message: 'Не довше 300 символів' })
+  address?: string;
+}
+
+/** The head's detached KEP signature (.p7s) of the statement, base64. */
+export class OfferSignDto {
+  @IsString({ message: 'Додайте файл підпису' })
+  @IsNotEmpty({ message: 'Додайте файл підпису' })
+  @IsBase64({}, { message: 'Файл підпису пошкоджено' })
+  @MaxLength(MAX_SIGNATURE_BASE64, { message: 'Завеликий файл підпису' })
+  signature: string;
 }

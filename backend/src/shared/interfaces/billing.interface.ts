@@ -222,3 +222,60 @@ export interface ImportResult {
   matched: number;
   unmatched: number;
 }
+
+// ── the public offer ─────────────────────────────────────────────────────────────────────────────────────────────
+/** GET api/terms — the agreement accepted before work starts (public). */
+export interface TermsDocument {
+  version: string;
+  title: string;
+  intro: string;
+  sections: TermsSection[];
+  seller: SellerDetails;
+}
+
+export interface TermsSection {
+  title: string;
+  paragraphs: string[];
+}
+
+export type OfferSignatureStatus = 'PENDING' | 'SIGNED';
+
+/** The statement of acceptance offered for signing: the exact bytes to sign, base64 (UTF-8 text). */
+export interface OfferDocument {
+  id: string;
+  fileName: string;
+  content: string;
+}
+
+/** The IIT signing widget (signing right on the page); off — a .p7s made by any KEP program. */
+export interface SignWidgetConfig {
+  enabled: boolean;
+  scriptUrl: string;
+  frameUrl: string;
+}
+
+/** GET api/terms/status — where the company of the user stands with the offer. */
+export interface OfferStatus {
+  version: string;
+  /** The offer must be signed (a KEP check is configured and the user works in a company that is not exempt). */
+  required: boolean;
+  signed: boolean;
+  signedAt: Date | null;
+  signerName: string;
+  /** The head as the company named him for the statement — who must sign («Директор Олена Коваль»). */
+  headName: string;
+  /** The same, apart: the form of the statement starts from them. */
+  head: { name: string; position: string; address: string };
+  entityName: string;
+  /** The user may form the statement and add the head's signature (the head of the company). */
+  canSign: boolean;
+  widget: SignWidgetConfig;
+}
+
+/** What the statement of acceptance is built from. */
+export interface OfferDocumentInput {
+  id: string;
+  createdAt: Date;
+  terms: Pick<TermsDocument, 'version' | 'title' | 'intro' | 'sections'>;
+  entity: { fullName: string; edrpou: string; address: string; headPosition: string; headName: string };
+}

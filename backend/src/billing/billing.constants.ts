@@ -69,9 +69,9 @@ export const GATE_CACHE_MS = 60_000;
 
 /**
  * What a closed company still may open: the session and the sign-out, the page «Оплата» (and its invoices),
- * the name of the company in the header.
+ * the name of the company in the header, the public offer (it is signed before the plan is chosen).
  */
-export const GATE_OPEN_PATHS: readonly string[] = ['/api/auth', '/api/billing', '/api/company'];
+export const GATE_OPEN_PATHS: readonly string[] = ['/api/auth', '/api/billing', '/api/company', '/api/terms'];
 
 /** The main administrator, otherwise read-only (a support access), sets the prices and marks the payments here. */
 export const VENDOR_PATH = '/api/billing/vendor/';

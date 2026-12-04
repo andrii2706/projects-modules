@@ -31,6 +31,24 @@ export class LegalEntity {
   @Column({ name: 'billing_since', type: 'date', nullable: true })
   billingSince: string | null;
 
+  /** The edition of the public offer its head accepted with KEP (TERMS_VERSION); null — never. */
+  @Column({ name: 'offer_version', type: 'varchar', length: 20, nullable: true })
+  offerVersion: string | null;
+
+  @Column({ name: 'offer_signed_at', type: 'timestamptz', nullable: true })
+  offerSignedAt: Date | null;
+
+  /** The head as the statement of acceptance of the offer names him (who signs it with KEP). */
+  @Column({ name: 'head_name', type: 'varchar', length: 200, default: '' })
+  headName: string;
+
+  @Column({ name: 'head_position', type: 'varchar', length: 100, default: '' })
+  headPosition: string;
+
+  /** The address of the company (the statement of acceptance of the offer). */
+  @Column({ type: 'varchar', length: 300, default: '' })
+  address: string;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 }

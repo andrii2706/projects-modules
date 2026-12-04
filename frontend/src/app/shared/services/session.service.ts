@@ -18,6 +18,17 @@ export class SessionService {
   /** Came in from the portal — the portal and the other modules are offered in the menu; otherwise — none. */
   readonly fromPortal = computed(() => showsAppSwitcher(this._user()?.via));
 
+  /** The API said the offer waits for the head's KEP (a new edition): the frame shows only «Оферта». */
+  termsPending() {
+    this._user.update((u) => (u && u.termsAccepted !== false ? { ...u, termsAccepted: false } : u));
+  }
+
+  /** The head signed the offer: the session as the API sees it now. */
+  async refresh(): Promise<ProjectsUser | null> {
+    this.pending = null;
+    return this.load();
+  }
+
   /** The company changed how it works (its words): the same user with the new industry. */
   setIndustry(industry: string) {
     this._user.update((u) => (u ? { ...u, industry, industryChosen: true } : u));

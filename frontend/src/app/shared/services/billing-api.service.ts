@@ -9,12 +9,16 @@ import type {
   BillingSettingsView,
   BillingView,
   InvoiceView,
+  OfferDocument,
+  OfferHeadForm,
+  OfferStatus,
   PlanCode,
+  TermsDocument,
   VendorCompanyRow,
   VendorInvoiceForm,
 } from '../interfaces/billing.interface';
 
-/** «Оплата» of the company and «Оплати модуля» of the main administrator. */
+/** «Оплата» of the company, «Оплати модуля» of the main administrator and the public offer. */
 @Injectable({ providedIn: 'root' })
 export class BillingApiService {
   private readonly http = inject(HttpClient);
@@ -131,5 +135,35 @@ export class BillingApiService {
 
   saveSettings(form: Omit<BillingSettingsView, 'ready'>): Promise<BillingSettingsView> {
     return firstValueFrom(this.http.put<BillingSettingsView>('api/billing/vendor/settings', form));
+  }
+
+  // ── the public offer ───────────────────────────────────────────────────────────────────────────────────────────
+  /** The text of the offer in force (public — the sign-up page links to it too). */
+  terms(): Promise<TermsDocument> {
+    return firstValueFrom(this.http.get<TermsDocument>('api/terms'));
+  }
+
+  offerStatus(): Promise<OfferStatus> {
+    return firstValueFrom(this.http.get<OfferStatus>('api/terms/status'));
+  }
+
+  /** A new statement of acceptance naming the head — the exact bytes he signs. */
+  offerDocument(head: OfferHeadForm): Promise<OfferDocument> {
+    return firstValueFrom(
+      this.http.post<OfferDocument>('api/terms/document', {
+        headName: head.name.trim(),
+        headPosition: head.position.trim(),
+        ...(head.address.trim() ? { address: head.address.trim() } : {}),
+      }),
+    );
+  }
+
+  /** The head's detached signature (.p7s, base64) of the statement. */
+  signOffer(id: string, signature: string): Promise<OfferStatus> {
+    return firstValueFrom(
+      this.http.post<OfferStatus>(`api/terms/document/${encodeURIComponent(id)}/sign`, {
+        signature,
+      }),
+    );
   }
 }

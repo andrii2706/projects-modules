@@ -8,7 +8,12 @@ import type {
   TwoFactorSetup,
 } from '../../../platform/contracts/session';
 import { AUTH_API } from '../constants/projects.constants';
-import type { AuthOptions, InvitationInfo, SignupForm } from '../interfaces/auth.interface';
+import type {
+  AdminCompany,
+  AuthOptions,
+  InvitationInfo,
+  SignupForm,
+} from '../interfaces/auth.interface';
 
 /**
  * The own sign-in of this module (it is sold on its own, without the portal): the password and the code from the
@@ -74,5 +79,15 @@ export class ModuleAuthService {
 
   acceptInvitation(token: string, fullName: string, password: string): Promise<{ email: string }> {
     return this.post(AUTH_API.acceptInvitation, { token, fullName: fullName.trim(), password });
+  }
+
+  /** The main administrator signed in here: every company of the module… */
+  companies(): Promise<AdminCompany[]> {
+    return firstValueFrom(this.http.get<AdminCompany[]>(AUTH_API.companies));
+  }
+
+  /** …and a move to one of them (a new session). */
+  switchCompany(legalEntityId: string): Promise<SessionUser> {
+    return this.post(AUTH_API.company, { legalEntityId });
   }
 }

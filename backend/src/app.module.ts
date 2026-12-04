@@ -12,7 +12,9 @@ import { WorkloadModule } from './workload/workload.module.js';
 import { MailModule } from './notifications/mail.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { buildDataSourceOptions } from './database/data-source.js';
+import { IntegrationModule } from './integration/integration.module.js';
 import { IssuesModule } from './issues/issues.module.js';
+import { KepModule } from './kep/kep.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
 
 @Controller('health')
@@ -31,6 +33,7 @@ class HealthController {
     }),
     AuditModule,
     MailModule,
+    KepModule,
     BillingGateModule,
     AuthModule,
     ProjectsModule,
@@ -40,6 +43,7 @@ class HealthController {
     WorkloadModule,
     CompanyModule,
     BillingModule,
+    IntegrationModule,
   ],
   controllers: [HealthController],
 })

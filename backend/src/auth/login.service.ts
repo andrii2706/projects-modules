@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   Logger,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -15,8 +16,10 @@ import { Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service.js';
 import { loadEnv } from '../config/env.js';
 import type {
+  AdminCompany,
   LoginChallenge,
   ProjectsUser,
+  SessionSubject,
   SignedInUser,
   TwoFactorSetup,
 } from '../shared/interfaces/auth.interface.js';
@@ -32,6 +35,7 @@ import {
   THIS_MODULE,
 } from './auth.constants.js';
 import { Account } from './entities/account.entity.js';
+import { LegalEntity } from './entities/legal-entity.entity.js';
 import { SessionService } from './session.service.js';
 import { passwordProblems } from './utils/password.utils.js';
 import {
@@ -52,8 +56,9 @@ export const kyivTime = (d: Date) =>
 /**
  * The own sign-in of this module (sold on its own, without the portal): the email and the password, then always the
  * code from the phone — the first time it is set up (a QR code, recovery codes). Wrong passwords or codes in a row
- * lock the account for a while. The main administrator never signs in here — only from the portal, as a support
- * access. The same account may come from the portal too: its rights are the same.
+ * lock the account for a while. The main administrator (ADMIN_EMAIL) signs in here too: any company of the module,
+ * everything in it (from the portal he comes only as a support access). The same account may come from the portal
+ * too: its rights are the same.
  */
 @Injectable()
 export class LoginService {
@@ -62,6 +67,7 @@ export class LoginService {
 
   constructor(
     @InjectRepository(Account) private readonly accounts: Repository<Account>,
+    @InjectRepository(LegalEntity) private readonly entities: Repository<LegalEntity>,
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
   ) {}
@@ -87,10 +93,10 @@ export class LoginService {
       await this.failed(account, 'failedCount');
       throw new UnauthorizedException('Невірний email або пароль');
     }
-    if (account.role === ADMIN_ROLE) {
-      throw new ForbiddenException('Головний адміністратор входить лише з порталу — як сервісний доступ');
+    // the main administrator signs in here too (any company, everything); the others — only tied to their company
+    if (account.role !== ADMIN_ROLE && !account.legalEntityId) {
+      throw new ForbiddenException('Обліковий запис не прив’язано до компанії');
     }
-    if (!account.legalEntityId) throw new ForbiddenException('Обліковий запис не прив’язано до компанії');
     await this.accounts.update(account.id, { failedCount: 0, lockedUntil: null });
     const step = account.mfaEnabledAt ? 'CODE' : 'SETUP';
     await this.audit.record(account, 'LOGIN_PASSWORD', 'account', account.id, [], ip);
@@ -178,20 +184,61 @@ export class LoginService {
 
   private async signIn(account: Account, res: Response, ip: string | null): Promise<SignedInUser> {
     await this.accounts.update(account.id, { lastSeenAt: new Date() });
-    await this.sessions.issue(res, account, undefined, 'login');
-    await this.audit.record(account, 'SIGN_IN', 'account', account.id, [], ip);
-    return this.view(account);
+    const legalEntityId = account.role === ADMIN_ROLE ? await this.adminCompany(account) : account.legalEntityId;
+    await this.sessions.issue(res, subjectOf(account, legalEntityId), undefined, 'login');
+    await this.audit.record({ id: account.id, legalEntityId }, 'SIGN_IN', 'account', account.id, [], ip);
+    return this.view(account, legalEntityId);
   }
 
-  private view(a: Account): SignedInUser {
+  private view(a: Account, legalEntityId: string | null = a.legalEntityId): SignedInUser {
     return {
       id: a.id,
       email: a.email,
       fullName: a.fullName,
       role: a.role,
-      legalEntityId: a.legalEntityId,
+      legalEntityId,
       mustChangePassword: false,
     };
+  }
+
+  // ── the main administrator: any company ─────────────────────────────────────────────────────────────────────────
+  /** The company the main administrator works in after signing in: his own if he has one, else the first by name. */
+  private async adminCompany(account: Account): Promise<string | null> {
+    if (account.legalEntityId && (await this.entities.existsBy({ id: account.legalEntityId }))) {
+      return account.legalEntityId;
+    }
+    const first = await this.entities.find({ select: { id: true }, order: { name: 'ASC' }, take: 1 });
+    return first[0]?.id ?? null;
+  }
+
+  /** Every company of this module — the list of the main administrator (signed in here, not a support access). */
+  async companies(user: ProjectsUser): Promise<AdminCompany[]> {
+    this.adminOnly(user);
+    const rows = await this.entities.find({ select: { id: true, name: true, edrpou: true }, order: { name: 'ASC' } });
+    return rows.map((e) => ({ id: e.id, name: e.name, edrpou: e.edrpou }));
+  }
+
+  /** The main administrator moves to another company: a new session, a line in the journal of that company. */
+  async switchCompany(user: ProjectsUser, legalEntityId: string, res: Response, ip: string | null) {
+    this.adminOnly(user);
+    const entity = await this.entities.findOneBy({ id: legalEntityId });
+    if (!entity) throw new NotFoundException('Компанію не знайдено');
+    const account = await this.accounts.findOneBy({ id: user.id });
+    if (!account) throw new UnauthorizedException('Сеанс завершено — увійдіть знову');
+    await this.sessions.issue(res, subjectOf(account, entity.id), undefined, 'login');
+    await this.audit.record(
+      { id: user.id, legalEntityId: entity.id },
+      'ADMIN_ENTER',
+      'legal_entity',
+      entity.id,
+      [],
+      ip,
+    );
+    return this.view(account, entity.id);
+  }
+
+  private adminOnly(user: ProjectsUser) {
+    if (user.role !== ADMIN_ROLE || user.support) throw new ForbiddenException('Лише для головного адміністратора');
   }
 
   /** A code from the app (never the same step twice) or a recovery code (used up); wrong ones lock. */
@@ -266,11 +313,16 @@ export class LoginService {
       sub = undefined;
     }
     const account = sub ? await this.withSecrets({ id: sub }) : null;
-    if (!account?.isActive || account.role === ADMIN_ROLE || !account.legalEntityId) {
+    if (!account?.isActive || (account.role !== ADMIN_ROLE && !account.legalEntityId)) {
       throw new UnauthorizedException('Час на введення коду минув або вхід почато в іншій вкладці. Увійдіть ще раз.');
     }
     return account;
   }
+}
+
+/** Who a session is issued for: the account in the company of the session (the main administrator — the chosen one). */
+function subjectOf(account: Account, legalEntityId: string | null): SessionSubject {
+  return { id: account.id, role: account.role, legalEntityId, sessionVersion: account.sessionVersion };
 }
 
 /** A refusal tied to a field of the form (the same shape as the validation errors). */

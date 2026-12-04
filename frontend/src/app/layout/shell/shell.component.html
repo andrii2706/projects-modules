@@ -7,11 +7,31 @@
     <app-mark />
     <span class="min-w-0">
       <b class="block truncate text-sm">{{ title }}</b>
-      <span class="block truncate text-xs text-muted">{{
-        session.user()?.legalEntityName ?? 'юрособу не обрано'
-      }}</span>
+      @if (!movesCompanies()) {
+        <span class="block truncate text-xs text-muted">{{
+          session.user()?.legalEntityName ?? 'юрособу не обрано'
+        }}</span>
+      } @else {
+        <span class="block truncate text-xs text-muted">Головний адміністратор</span>
+      }
     </span>
   </div>
+  <!-- the main administrator signed in here: any company of the module, everything in it -->
+  @if (movesCompanies()) {
+    <div class="mb-2 px-2">
+      <label class="mb-1 block text-xs font-medium text-faint" for="admin-company">Компанія</label>
+      <ui-select
+        inputId="admin-company"
+        size="sm"
+        [options]="companies()"
+        [value]="session.user()?.legalEntityId ?? ''"
+        [disabled]="moving() || !companies().length"
+        [searchable]="companies().length > 7"
+        placeholder="Компаній ще немає"
+        (picked)="moveTo($event)"
+      />
+    </div>
+  }
   <!-- the portal and the other modules of the account — the same block in every application; only for the one
        who came in from the portal (whoever signed in on the page of this module sees this module only) -->
   @if (session.fromPortal()) {
@@ -19,27 +39,34 @@
   }
   <p class="hidden px-3 pt-3 pb-1 text-xs font-medium text-faint md:block">Робота</p>
   <nav class="flex gap-1 overflow-x-auto md:flex-col" aria-label="Розділи">
-    <ui-nav-item link="/" icon="folder" [exact]="true">Проєкти</ui-nav-item>
-    @if (workspace.current(); as current) {
-      <ui-nav-item [link]="['/p', current.key]" icon="board" [exact]="true" [hint]="current.key"
-        >Дошка</ui-nav-item
-      >
-    }
-    <ui-nav-item link="/workload" icon="calendar" badge="нове">Завантаження</ui-nav-item>
-    @if (canDashboard()) {
-      <ui-nav-item link="/dashboard" icon="dashboard" hint="керівник">Дашборд</ui-nav-item>
-    }
-    @if (canManageAccess()) {
-      <ui-nav-item link="/access" icon="users">Доступ</ui-nav-item>
-      <ui-nav-item link="/company" icon="building">Компанія</ui-nav-item>
-    }
-    @if (billing.required()) {
-      <ui-nav-item link="/billing" icon="file" [exact]="true" [dot]="billingDot()"
-        >Оплата</ui-nav-item
-      >
-    }
-    @if (isAdmin()) {
-      <ui-nav-item link="/billing/admin" icon="table">Оплати модуля</ui-nav-item>
+    @if (termsPending()) {
+      <ui-nav-item link="/terms" icon="signature" dot="warning">Оферта</ui-nav-item>
+    } @else {
+      <ui-nav-item link="/" icon="folder" [exact]="true">Проєкти</ui-nav-item>
+      @if (workspace.current(); as current) {
+        <ui-nav-item [link]="['/p', current.key]" icon="board" [exact]="true" [hint]="current.key"
+          >Дошка</ui-nav-item
+        >
+      }
+      <ui-nav-item link="/workload" icon="calendar" badge="нове">Завантаження</ui-nav-item>
+      @if (canDashboard()) {
+        <ui-nav-item link="/dashboard" icon="dashboard" hint="керівник">Дашборд</ui-nav-item>
+      }
+      @if (canManageAccess()) {
+        <ui-nav-item link="/access" icon="users">Доступ</ui-nav-item>
+        <ui-nav-item link="/company" icon="building">Компанія</ui-nav-item>
+      }
+      @if (billing.required()) {
+        <ui-nav-item link="/billing" icon="file" [exact]="true" [dot]="billingDot()"
+          >Оплата</ui-nav-item
+        >
+      }
+      @if (showsTerms()) {
+        <ui-nav-item link="/terms" icon="signature">Оферта</ui-nav-item>
+      }
+      @if (isAdmin()) {
+        <ui-nav-item link="/billing/admin" icon="table">Оплати модуля</ui-nav-item>
+      }
     }
   </nav>
   @if (starred().length) {

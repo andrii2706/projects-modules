@@ -1,11 +1,12 @@
 import { canManageAccess, invitationExpiry, isCompanyRole, normalizeEmail } from './access.utils.js';
 
 describe('access to the module', () => {
-  it('the heads of the company manage it; HR, the main administrator and a support access do not', () => {
+  it('the heads of the company and the main administrator manage it; HR and a support access do not', () => {
     expect(canManageAccess({ role: 'ENTITY_ADMIN' })).toBe(true);
     expect(canManageAccess({ role: 'DIRECTOR' })).toBe(true);
     expect(canManageAccess({ role: 'HR' })).toBe(false);
-    expect(canManageAccess({ role: 'ADMIN' })).toBe(false);
+    expect(canManageAccess({ role: 'ADMIN' })).toBe(true);
+    expect(canManageAccess({ role: 'ADMIN', support: { reason: 'Звернення №42', until: 1 } })).toBe(false);
     expect(canManageAccess({ role: 'DIRECTOR', support: { reason: 'Звернення №42', until: 1 } })).toBe(false);
   });
 

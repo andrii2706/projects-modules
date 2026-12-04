@@ -4,7 +4,8 @@
  */
 import { createHash, hkdfSync, randomBytes } from 'node:crypto';
 import type { JSONWebKeySet } from 'jose';
-import type { AppEnv } from '../shared/interfaces/config.interface.js';
+import { KEP_CA_URL_DEFAULT } from '../kep/kep.constants.js';
+import type { AppEnv, KepOcspMode, KepVerifierKind, OfferScope } from '../shared/interfaces/config.interface.js';
 
 /** Local development: a port of its own next to the portal (3401), «Військовий облік» (3400), «Облік працівників» (3402). */
 const DEV_PORT = 3403;
@@ -111,6 +112,12 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): AppEnv {
     problems.push('NOTIFY_TICK_TOKEN — a random string of at least 32 characters (for NOTIFY_TICK=external)');
   }
 
+  // the main administrator of this module (signs in here with «Забули пароль?» the first time)
+  const adminEmail = (env['ADMIN_EMAIL'] ?? '').trim().toLowerCase();
+  if (adminEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) {
+    problems.push('ADMIN_EMAIL — the email of the main administrator, e.g. admin@company.ua');
+  }
+
   // in production (or Cloud Run) the payment always closes the module; locally only with ENFORCE_PAYMENT=true
   const enforcePayment = isProduction || !!env['K_SERVICE'] || env['ENFORCE_PAYMENT'] === 'true';
   // the statement of the bank of the seller: read by a timer of this process, or by Cloud Scheduler (external)
@@ -120,6 +127,30 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): AppEnv {
   const bankTickToken = (env['BANK_TICK_TOKEN'] ?? '').trim();
   if (bankTick === 'external' && bankTickToken.length < 32) {
     problems.push('BANK_TICK_TOKEN — a random string of at least 32 characters (for BANK_TICK=external)');
+  }
+
+  // the public offer: accepted by the KEP of the head of the company (KEP_VERIFIER empty — the offer is not required)
+  const kepVerifier = (env['KEP_VERIFIER'] ?? '').trim().toLowerCase();
+  if (kepVerifier !== '' && kepVerifier !== 'dstu' && kepVerifier !== 'basic') {
+    problems.push('KEP_VERIFIER — dstu, basic or empty');
+  } else if (kepVerifier === 'basic' && isProduction) {
+    problems.push('KEP_VERIFIER=basic does not check the certificate chain — only dstu in production');
+  }
+  const kepOcsp = (env['KEP_OCSP'] ?? '').trim().toLowerCase() || 'strict';
+  if (kepOcsp !== 'strict' && kepOcsp !== 'lax') problems.push('KEP_OCSP — strict or lax');
+  const offerRequiredFor = (env['OFFER_REQUIRED_FOR'] ?? '').trim().toLowerCase() || 'self';
+  if (offerRequiredFor !== 'all' && offerRequiredFor !== 'self') problems.push('OFFER_REQUIRED_FOR — self or all');
+  // the IIT signing widget right on the page of the offer; empty — the head adds a .p7s made by any KEP program
+  const signWidgetScriptUrl = (env['SIGN_WIDGET_SCRIPT_URL'] ?? '').trim();
+  const signWidgetFrameUrl = (env['SIGN_WIDGET_FRAME_URL'] ?? '').trim();
+  for (const [key, v] of [
+    ['SIGN_WIDGET_SCRIPT_URL', signWidgetScriptUrl],
+    ['SIGN_WIDGET_FRAME_URL', signWidgetFrameUrl],
+  ] as const) {
+    if (v && !/^(https:\/\/|\/)/.test(v)) problems.push(`${key} — https://… or a path from the root of the site (/…)`);
+  }
+  if (!!signWidgetScriptUrl !== !!signWidgetFrameUrl) {
+    problems.push('SIGN_WIDGET_SCRIPT_URL and SIGN_WIDGET_FRAME_URL are set together (or both empty)');
   }
 
   if (problems.length) throw new Error(`Invalid configuration:\n  • ${problems.join('\n  • ')}`);
@@ -139,6 +170,7 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): AppEnv {
     bankTick,
     bankTickToken,
     signupOpen: env['SIGNUP_OPEN'] ? env['SIGNUP_OPEN'] === 'true' : true,
+    adminEmail,
     // locally without SESSION_SECRET — a fixed derived key: the recovery codes survive a restart
     recoveryPepper: (secret.length >= 32
       ? Buffer.from(hkdfSync('sha256', Buffer.from(sessionSecret), 'projects', 'mfa-recovery', 32))
@@ -158,6 +190,13 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): AppEnv {
     notifyTick,
     notifyTickToken,
     unsubscribeKey: Buffer.from(hkdfSync('sha256', Buffer.from(sessionSecret), 'projects', 'unsubscribe', 32)),
+    kepVerifier: kepVerifier as KepVerifierKind,
+    kepCaUrl: (env['KEP_CA_URL'] ?? '').trim() || KEP_CA_URL_DEFAULT,
+    kepCaFile: (env['KEP_CA_FILE'] ?? '').trim() || 'assets/kep/CACertificates.p7b',
+    kepOcsp: kepOcsp as KepOcspMode,
+    offerRequiredFor: offerRequiredFor as OfferScope,
+    signWidgetScriptUrl,
+    signWidgetFrameUrl,
   };
   if (env === process.env) cached = result;
   return result;

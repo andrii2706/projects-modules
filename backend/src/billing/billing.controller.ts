@@ -20,26 +20,29 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request, Response } from 'express';
-import { Public } from '../common/decorators/auth.decorators.js';
+import { AllowPendingTerms, Public } from '../common/decorators/auth.decorators.js';
 import { loadEnv } from '../config/env.js';
 import { BankService } from './bank/bank.service.js';
 import { STATEMENT_MAX_BYTES } from './billing.constants.js';
 import { ADMIN_ROLE } from '../auth/auth.constants.js';
 import { CurrentUser } from '../common/decorators/auth.decorators.js';
 import type { ProjectsUser } from '../shared/interfaces/auth.interface.js';
-import type { PlanCode } from '../shared/interfaces/billing.interface.js';
+import type { OfferDocument, OfferStatus, PlanCode, TermsDocument } from '../shared/interfaces/billing.interface.js';
 import {
   BillingRequiredDto,
   BillingSettingsDto,
   ChoosePlanDto,
   IgnoreTransactionDto,
   LinkTransactionDto,
+  OfferDocumentDto,
+  OfferSignDto,
   PaidDto,
   SendInvoiceDto,
   TrialDto,
   VendorInvoiceDto,
 } from './billing.dto.js';
 import { BillingService } from './billing.service.js';
+import { OfferService } from './offer.service.js';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
 
@@ -49,6 +52,52 @@ function sendPdf(res: Response, file: { buffer: Buffer; filename: string }) {
   res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(file.filename)}`);
   res.setHeader('Cache-Control', 'no-store');
   res.end(file.buffer);
+}
+
+/**
+ * The public offer: its text is public; it is accepted only by the KEP of the head of the company on the statement
+ * of acceptance. Open while the offer is not signed yet (and while the company has not paid).
+ */
+@Controller('terms')
+@AllowPendingTerms()
+export class TermsController {
+  constructor(
+    private readonly billing: BillingService,
+    private readonly offers: OfferService,
+  ) {}
+
+  @Public()
+  @Get()
+  terms(): Promise<TermsDocument> {
+    return this.billing.terms();
+  }
+
+  @Get('status')
+  status(@CurrentUser() user: ProjectsUser): Promise<OfferStatus> {
+    return this.offers.status(user);
+  }
+
+  /** The statement of acceptance to sign (the head of the company). */
+  @Post('document')
+  document(
+    @CurrentUser() user: ProjectsUser,
+    @Body() dto: OfferDocumentDto,
+    @Req() req: Request,
+  ): Promise<OfferDocument> {
+    return this.offers.document(user, dto, req.ip ?? null);
+  }
+
+  /** The head's detached KEP signature of the statement; the company may work from now on. */
+  @Post('document/:id/sign')
+  @HttpCode(200)
+  sign(
+    @CurrentUser() user: ProjectsUser,
+    @Param('id', uuid) id: string,
+    @Body() dto: OfferSignDto,
+    @Req() req: Request,
+  ): Promise<OfferStatus> {
+    return this.offers.sign(user, id, dto.signature, req.ip ?? null);
+  }
 }
 
 /** «Оплата»: the company sees where it stands and pays; its heads choose the plan and take the invoices. */

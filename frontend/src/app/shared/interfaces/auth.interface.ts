@@ -19,6 +19,8 @@ export interface ProjectsUser {
   industry?: string;
   /** A head chose it; otherwise the neutral words and a hint to choose. */
   industryChosen?: boolean;
+  /** The company accepted the public offer in force (or it is not required); false — only the page «Оферта». */
+  termsAccepted?: boolean;
 }
 
 export interface SessionView {
@@ -64,3 +66,10 @@ export interface SignupForm {
 
 /** The state of a page opened by the link of a letter. */
 export type LinkPageState = 'checking' | 'form' | 'done' | 'invalid';
+
+/** GET api/auth/companies — the companies the main administrator moves between. */
+export interface AdminCompany {
+  id: string;
+  name: string;
+  edrpou: string;
+}

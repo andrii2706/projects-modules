@@ -1,12 +1,12 @@
-import { ACCESS_MANAGER_ROLES, COMPANY_ROLES, INVITATION_DAYS } from '../../auth/auth.constants.js';
+import { ACCESS_MANAGER_ROLES, ADMIN_ROLE, COMPANY_ROLES, INVITATION_DAYS } from '../../auth/auth.constants.js';
 import type { CompanyRole, ProjectsUser } from '../../shared/interfaces/auth.interface.js';
 
 /** Emails are compared without case and spaces. */
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
-/** The heads of the company manage the access to this module; a support access never does (read-only). */
+/** The heads of the company and the main administrator manage the access; a support access never does (read-only). */
 export function canManageAccess(user: Pick<ProjectsUser, 'role' | 'support'>): boolean {
-  return !user.support && ACCESS_MANAGER_ROLES.includes(user.role);
+  return !user.support && (user.role === ADMIN_ROLE || ACCESS_MANAGER_ROLES.includes(user.role));
 }
 
 export const isCompanyRole = (role: unknown): role is CompanyRole =>

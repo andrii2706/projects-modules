@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsEmail, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
 
 const trimLower = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toLowerCase() : value);
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -92,4 +92,10 @@ export class SignupDto {
   @IsString({ message: 'Вкажіть пароль' })
   @MaxLength(200, { message: 'Не довше 200 символів' })
   password: string;
+}
+
+/** POST api/auth/company — the main administrator moves to another company. */
+export class SwitchCompanyDto {
+  @IsUUID('all', { message: 'Оберіть компанію' })
+  legalEntityId: string;
 }

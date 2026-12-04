@@ -6,13 +6,14 @@ import { catchError, throwError } from 'rxjs';
 import { isApiUrl } from '../utils/api-url.utils';
 import { SessionService } from '../services/session.service';
 import { markModuleEntry, ssoUrl } from '../utils/projects.utils';
-import { PAYMENT_CODES } from '../constants/billing.constants';
+import { PAYMENT_CODES, TERMS_PAGE, TERMS_REQUIRED } from '../constants/billing.constants';
 
 /**
  * Requests go to `api/…` relative to <base href> (/projects/api/…): same origin, the httpOnly cookie goes along.
  * A 401 of a page request means the session ended — back through the portal to the same page. The calls of the
  * portal (/api/portal/…: the sign-in page) answer 401 for a wrong password — the page shows it itself. A 402 —
- * the company has to choose a plan or pay: the page «Оплата» opens.
+ * the company has to choose a plan or pay: the page «Оплата» opens. A 403 TERMS_REQUIRED — a new edition of the
+ * public offer waits for the head's KEP: the page «Оферта» opens.
  */
 export const apiInterceptor: HttpInterceptorFn = (req, next) => {
   if (!isApiUrl(req.url)) return next(req);
@@ -31,6 +32,13 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
         const code = (error.error as { code?: string } | null)?.code ?? '';
         if (PAYMENT_CODES.includes(code) && !router.url.startsWith('/billing')) {
           void router.navigateByUrl('/billing');
+        }
+      }
+      if (browser && error instanceof HttpErrorResponse && error.status === 403) {
+        const code = (error.error as { code?: string } | null)?.code ?? '';
+        if (code === TERMS_REQUIRED && !router.url.startsWith(TERMS_PAGE)) {
+          session.termsPending();
+          void router.navigateByUrl(TERMS_PAGE);
         }
       }
       return throwError(() => error);

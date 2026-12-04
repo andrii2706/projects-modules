@@ -7,7 +7,9 @@ import {
   UiIdleHostComponent,
   UiIdleService,
   UiNavItemComponent,
+  UiSelectComponent,
   UiThemeToggleComponent,
+  type SelectOption,
 } from '@mr/ui';
 import { COPYRIGHT_TEXT, MODULE_LOGIN } from '../../shared/constants/projects.constants';
 import {
@@ -24,9 +26,14 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
 import { AppMarkComponent } from '../../shared/components/app-mark/app-mark.component';
 import { IssueCreateComponent } from '../../shared/components/issue-create/issue-create.component';
-import { MANAGER_ROLES, MODULE_TITLE } from '../../shared/constants/projects.constants';
+import {
+  MANAGER_ROLES,
+  MODULE_BASE,
+  MODULE_TITLE,
+} from '../../shared/constants/projects.constants';
 import { BillingStateService } from '../../shared/services/billing-state.service';
 import { IssueCreateService } from '../../shared/services/issue-create.service';
+import { ModuleAuthService } from '../../shared/services/module-auth.service';
 import { SessionService } from '../../shared/services/session.service';
 import { WorkspaceService } from '../../shared/services/workspace.service';
 import { canManageAccess, untilText } from '../../shared/utils/access.utils';
@@ -48,6 +55,7 @@ import { initials, isTyping } from '../../shared/utils/projects.utils';
     IssueCreateComponent,
     UiButtonLinkDirective,
     UiNavItemComponent,
+    UiSelectComponent,
   ],
   host: {
     class: 'flex min-h-screen flex-wrap',
@@ -81,6 +89,12 @@ export class ShellComponent {
       this.workspace.projects().some((p) => !p.archived && p.lead?.id === me.id)
     );
   });
+  /** The head has not signed the public offer yet: the menu holds only «Оферта» (every page leads there). */
+  protected readonly termsPending = computed(() => this.session.user()?.termsAccepted === false);
+  /** «Оферта» in the menu: the heads of the company (its state and the signed edition), or while it waits. */
+  protected readonly showsTerms = computed(
+    () => this.termsPending() || (!!this.session.user()?.legalEntityId && this.canManageAccess()),
+  );
   /** «Доступ» to the module — the heads of the company only (never in a support access: it only looks). */
   protected readonly canManageAccess = computed(() => canManageAccess(this.session.user()));
   protected readonly untilText = untilText;
@@ -93,6 +107,13 @@ export class ShellComponent {
   protected readonly billing = inject(BillingStateService);
   /** The main administrator — «Оплати модуля». */
   protected readonly isAdmin = computed(() => this.session.user()?.role === 'ADMIN');
+  /** The main administrator signed in here (not a support access from the portal): he moves between companies. */
+  protected readonly movesCompanies = computed(
+    () => this.isAdmin() && !this.session.user()?.support,
+  );
+  protected readonly companies = signal<readonly SelectOption<string>[]>([]);
+  protected readonly moving = signal(false);
+  private readonly auth = inject(ModuleAuthService);
   /** The current path — the line about the payment is not shown on «Оплата» itself. */
   private readonly url = toSignal(
     inject(Router).events.pipe(
@@ -112,8 +133,34 @@ export class ShellComponent {
   constructor() {
     afterNextRender(() => this.idle.start({ expire: () => this.session.idleLogout() }));
     inject(DestroyRef).onDestroy(() => this.idle.stop());
-    void this.workspace.load();
-    void this.billing.load();
+    // while the offer waits for the head the API answers only the offer — the rest is read after the signing
+    if (this.session.user()?.termsAccepted !== false) {
+      void this.workspace.load();
+      void this.billing.load();
+    }
+    afterNextRender(() => void this.loadCompanies());
+  }
+
+  private async loadCompanies() {
+    if (!this.movesCompanies()) return;
+    try {
+      const list = await this.auth.companies();
+      this.companies.set(list.map((c) => ({ value: c.id, label: c.name, hint: c.edrpou })));
+    } catch {
+      this.companies.set([]);
+    }
+  }
+
+  /** Another company: a new session, then the module opens again from its start (every page reads anew). */
+  protected async moveTo(id: string) {
+    if (!id || id === this.session.user()?.legalEntityId || this.moving()) return;
+    this.moving.set(true);
+    try {
+      await this.auth.switchCompany(id);
+      window.location.assign(MODULE_BASE);
+    } catch {
+      this.moving.set(false);
+    }
   }
 
   /** C (the key, in any layout) — «Створити задачу», unless the user types somewhere or a window is open. */

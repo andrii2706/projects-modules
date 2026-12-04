@@ -4,7 +4,8 @@ import type { Request, Response } from 'express';
 import { Repository } from 'typeorm';
 import { AccessService } from '../access/access.service.js';
 import { AuditService } from '../audit/audit.service.js';
-import { CurrentUser, Public } from '../common/decorators/auth.decorators.js';
+import { AllowPendingTerms, CurrentUser, Public } from '../common/decorators/auth.decorators.js';
+import { OfferGateService } from '../billing/offer-gate.service.js';
 import { loadEnv } from '../config/env.js';
 import { acceptAccessUntil, acceptSupportGrant, type SsoTicketClaims } from '../platform/contracts/session.js';
 import type { AuthOptions, InvitationInfo, ProjectsUser, SessionView } from '../shared/interfaces/auth.interface.js';
@@ -18,6 +19,7 @@ import {
   LoginDto,
   ResetDto,
   SignupDto,
+  SwitchCompanyDto,
   TicketDto,
   TokenDto,
 } from './auth.dto.js';
@@ -39,8 +41,10 @@ import { nextInModule, ticketKeys, verifyTicket } from './utils/sso.utils.js';
  *    administrator — read-only, for an hour at most, in the journal of the company with its reason;
  *  • by its own sign-in (the module sold on its own) — the password and the code from the phone, the sign-up of a
  *    company, a new password and an invitation by the links of letters.
+ * All of it stays open while the head of the company has not signed the public offer yet.
  */
 @Controller('auth')
+@AllowPendingTerms()
 export class AuthController {
   private readonly log = new Logger('SSO');
   private readonly env = loadEnv();
@@ -53,6 +57,7 @@ export class AuthController {
     private readonly login: LoginService,
     private readonly own: AccountsService,
     private readonly limiter: PublicLimiter,
+    private readonly offers: OfferGateService,
     @InjectRepository(Account) private readonly accounts: Repository<Account>,
     @InjectRepository(LegalEntity) private readonly entities: Repository<LegalEntity>,
   ) {}
@@ -112,6 +117,7 @@ export class AuthController {
         support,
         industry: isIndustry(entity?.industry) ? entity.industry : DEFAULT_INDUSTRY,
         industryChosen: isIndustry(entity?.industry),
+        termsAccepted: await this.offers.accepted({ role: account.role, legalEntityId: claims.ent }),
       },
     };
   }
@@ -165,6 +171,23 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     return this.login.changePassword(user, dto.currentPassword, dto.newPassword, res, req.ip ?? null);
+  }
+
+  /** The main administrator signed in here: every company of the module, and a move to one of them. */
+  @Get('companies')
+  companies(@CurrentUser() user: ProjectsUser) {
+    return this.login.companies(user);
+  }
+
+  @Post('company')
+  @HttpCode(200)
+  switchCompany(
+    @CurrentUser() user: ProjectsUser,
+    @Body() dto: SwitchCompanyDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.login.switchCompany(user, dto.legalEntityId, res, req.ip ?? null);
   }
 
   @Public()

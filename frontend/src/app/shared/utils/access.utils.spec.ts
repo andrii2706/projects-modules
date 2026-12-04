@@ -1,10 +1,14 @@
 import { canManageAccess, refusalText, roleLabel, untilText } from './access.utils';
 
 describe('access.utils — доступ до модуля', () => {
-  it('доступом керують директор і адміністратор юрософи, але не сервісний доступ', () => {
+  it('доступом керують директор, адміністратор юрособи й головний адміністратор, але не сервісний доступ', () => {
     expect(canManageAccess({ role: 'DIRECTOR' })).toBe(true);
     expect(canManageAccess({ role: 'ENTITY_ADMIN' })).toBe(true);
     expect(canManageAccess({ role: 'HR' })).toBe(false);
+    expect(canManageAccess({ role: 'ADMIN' })).toBe(true);
+    expect(canManageAccess({ role: 'ADMIN', support: { reason: 'Звернення №1', until: 1 } })).toBe(
+      false,
+    );
     expect(canManageAccess(null)).toBe(false);
     expect(
       canManageAccess({ role: 'ENTITY_ADMIN', support: { reason: 'Звернення №1', until: 1 } }),
