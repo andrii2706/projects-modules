@@ -91,6 +91,14 @@ export interface AuthOptions {
   signup: boolean;
 }
 
+/** The answer of the sign-up: a letter is on its way, or (a stage without mail) the account is already made. */
+export interface SignupAnswer {
+  message: string;
+  /** The company and its head exist now — the page goes to the first sign-in with this email. */
+  confirmed?: boolean;
+  email?: string;
+}
+
 /** GET /api/auth/invitation?token= — whom the link invites, before the password is set. */
 export interface InvitationInfo {
   email: string;

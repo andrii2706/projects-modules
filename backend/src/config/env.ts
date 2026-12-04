@@ -170,6 +170,8 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): AppEnv {
     bankTick,
     bankTickToken,
     signupOpen: env['SIGNUP_OPEN'] ? env['SIGNUP_OPEN'] === 'true' : true,
+    // a stage without mail: the account of a new company is made at once, without the letter
+    signupConfirmEmail: env['SIGNUP_CONFIRM_EMAIL'] !== 'false',
     adminEmail,
     // locally without SESSION_SECRET — a fixed derived key: the recovery codes survive a restart
     recoveryPepper: (secret.length >= 32

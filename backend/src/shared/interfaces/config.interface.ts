@@ -37,6 +37,11 @@ export interface AppEnv {
   bankTickToken: string;
   /** A company may register itself on the sign-up page (SIGNUP_OPEN=false closes it). */
   signupOpen: boolean;
+  /**
+   * The sign-up is confirmed by the link of a letter (default). SIGNUP_CONFIRM_EMAIL=false — for a stage without
+   * mail only: the company and its head appear at once, the page sends the person to the first sign-in.
+   */
+  signupConfirmEmail: boolean;
   /** ADMIN_EMAIL: the main administrator — his account is made at the start if there is none. */
   adminEmail: string;
   /** The key of the hashes of the recovery codes (derived from SESSION_SECRET). */

@@ -84,6 +84,9 @@ export class LoginComponent {
   readonly portal = input<string>();
   /** ?idle=1 — signed out after 10 minutes without activity (came in through this page, not from the portal). */
   readonly idle = input<string>();
+  /** ?registered=1&email=… — the company was just registered (a stage without mail): the first sign-in. */
+  readonly registered = input<string>();
+  readonly registeredEmail = input<string>('', { alias: 'email' });
 
   protected readonly title = MODULE_TITLE;
   protected readonly features = MODULE_FEATURES;
@@ -138,6 +141,8 @@ export class LoginComponent {
   constructor() {
     // in the browser only, once the query parameters are bound
     afterNextRender(() => {
+      const email = this.registeredEmail()?.trim();
+      if (email && !this.email()) this.email.set(email);
       if (this.portal() === 'off') this.portalDown.set(true);
       else if (this.blocked()) void this.showBlocked();
       this.auth

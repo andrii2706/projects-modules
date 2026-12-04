@@ -2,6 +2,7 @@ import {
   A11Y_SETTINGS_URL,
   A11ySettingsService,
   UiAppSwitcherComponent,
+  UiButtonComponent,
   UiButtonLinkDirective,
   UiIconComponent,
   UiIdleHostComponent,
@@ -56,6 +57,7 @@ import { initials, isTyping } from '../../shared/utils/projects.utils';
     UiButtonLinkDirective,
     UiNavItemComponent,
     UiSelectComponent,
+    UiButtonComponent,
   ],
   host: {
     class: 'flex min-h-screen flex-wrap',
@@ -113,9 +115,17 @@ export class ShellComponent {
   );
   protected readonly companies = signal<readonly SelectOption<string>[]>([]);
   protected readonly moving = signal(false);
+  /**
+   * The main administrator, and the module has no company yet: the API answers only his own pages (409 for the rest),
+   * so nothing of a company is read — the page says so and waits for the first company.
+   */
+  protected readonly noCompany = computed(
+    () => this.isAdmin() && !this.session.user()?.legalEntityId,
+  );
+  protected readonly checking = signal(false);
   private readonly auth = inject(ModuleAuthService);
   /** The current path — the line about the payment is not shown on «Оплата» itself. */
-  private readonly url = toSignal(
+  protected readonly url = toSignal(
     inject(Router).events.pipe(
       filter((e): e is NavigationEnd => e instanceof NavigationEnd),
       map((e) => e.urlAfterRedirects),
@@ -134,7 +144,7 @@ export class ShellComponent {
     afterNextRender(() => this.idle.start({ expire: () => this.session.idleLogout() }));
     inject(DestroyRef).onDestroy(() => this.idle.stop());
     // while the offer waits for the head the API answers only the offer — the rest is read after the signing
-    if (this.session.user()?.termsAccepted !== false) {
+    if (this.session.user()?.termsAccepted !== false && !this.noCompany()) {
       void this.workspace.load();
       void this.billing.load();
     }
@@ -148,6 +158,19 @@ export class ShellComponent {
       this.companies.set(list.map((c) => ({ value: c.id, label: c.name, hint: c.edrpou })));
     } catch {
       this.companies.set([]);
+    }
+  }
+
+  /** «Перевірити ще раз»: a company appeared since the sign-in — the administrator moves into the first one. */
+  protected async checkCompanies() {
+    if (this.checking()) return;
+    this.checking.set(true);
+    try {
+      await this.loadCompanies();
+      const first = this.companies()[0]?.value;
+      if (first) await this.moveTo(first);
+    } finally {
+      this.checking.set(false);
     }
   }
 

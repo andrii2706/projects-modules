@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { UiAlertComponent, UiButtonComponent } from '@mr/ui';
 import { AuthCardComponent } from '../../shared/components/auth-card/auth-card.component';
 import { PASSWORD_RULE } from '../../shared/constants/projects.constants';
@@ -14,7 +14,8 @@ import { apiMessage } from '../../shared/utils/projects.utils';
 
 /**
  * The sign-up of a company by its head: the company, the person, the email and a password. Nothing is created until
- * the link of the letter is opened (the email is confirmed); the answer is the same whatever the email is.
+ * the link of the letter is opened (the email is confirmed); the answer is the same whatever the email is. A stage
+ * without mail (SIGNUP_CONFIRM_EMAIL=false on the API) makes the account at once — the page goes to the first sign-in.
  */
 @Component({
   selector: 'app-signup',
@@ -24,6 +25,7 @@ import { apiMessage } from '../../shared/utils/projects.utils';
 })
 export class SignupComponent {
   private readonly auth = inject(ModuleAuthService);
+  private readonly router = inject(Router);
   protected readonly rule = PASSWORD_RULE;
 
   protected readonly companyName = signal('');
@@ -54,7 +56,7 @@ export class SignupComponent {
     if (!this.valid() || this.busy()) return;
     this.busy.set(true);
     try {
-      const { message } = await this.auth.signup({
+      const answer = await this.auth.signup({
         companyName: this.companyName(),
         edrpou: this.edrpou(),
         fullName: this.fullName(),
@@ -63,7 +65,14 @@ export class SignupComponent {
       });
       this.password.set('');
       this.repeat.set('');
-      this.sent.set(message);
+      // a stage without mail: the account is made already — straight to the first sign-in
+      if (answer.confirmed) {
+        await this.router.navigate(['/login'], {
+          queryParams: { registered: 1, email: answer.email ?? this.email().trim() },
+        });
+        return;
+      }
+      this.sent.set(answer.message);
     } catch (err) {
       this.error.set(apiMessage(err, 'Не вдалося зареєструвати — спробуйте ще раз'));
     } finally {

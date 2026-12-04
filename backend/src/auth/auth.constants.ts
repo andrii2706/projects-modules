@@ -66,4 +66,6 @@ export const SIGNUP_ROLE = 'DIRECTOR';
 /** The same answer whatever is behind the email — nobody learns from it who has an account here. */
 export const SIGNUP_SENT =
   'Ми надіслали лист на цей email — перейдіть за посиланням у ньому, щоб завершити реєстрацію.';
+/** A stage without mail: the company is made at once — the page goes to the first sign-in. */
+export const SIGNUP_DONE = 'Компанію зареєстровано. Увійдіть — під час першого входу налаштуєте код з телефону.';
 export const RESET_SENT = 'Якщо цей email має обліковий запис, на нього прийде лист із посиланням для нового пароля.';

@@ -12,6 +12,7 @@ import type {
   AdminCompany,
   AuthOptions,
   InvitationInfo,
+  SignupAnswer,
   SignupForm,
 } from '../interfaces/auth.interface';
 
@@ -51,7 +52,7 @@ export class ModuleAuthService {
     return this.post(AUTH_API.changePassword, { currentPassword, newPassword });
   }
 
-  signup(form: SignupForm): Promise<{ message: string }> {
+  signup(form: SignupForm): Promise<SignupAnswer> {
     return this.post(AUTH_API.signup, {
       ...form,
       companyName: form.companyName.trim(),

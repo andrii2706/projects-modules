@@ -15,7 +15,7 @@ import { loadEnv } from '../config/env.js';
 import { kyivToday } from '../billing/utils/billing.utils.js';
 import { MailService } from '../notifications/mail.service.js';
 import type { Letter } from '../notifications/utils/letters.utils.js';
-import type { InvitationInfo } from '../shared/interfaces/auth.interface.js';
+import type { InvitationInfo, SignupAnswer } from '../shared/interfaces/auth.interface.js';
 import {
   ADMIN_ROLE,
   BCRYPT_ROUNDS,
@@ -23,6 +23,7 @@ import {
   RESET_SENT,
   SIGNUP_LINK_HOURS,
   SIGNUP_ROLE,
+  SIGNUP_DONE,
   SIGNUP_SENT,
 } from './auth.constants.js';
 import type { AcceptInviteDto, SignupDto } from './auth.dto.js';
@@ -41,6 +42,9 @@ import {
 import { newLinkToken, passwordProblems, tokenHash } from './utils/password.utils.js';
 
 const lower = (email: string) => email.trim().toLowerCase();
+
+/** What makes a company: from the request of the letter, or from the form at once (a stage without mail). */
+type CompanySignup = Pick<SignupRequest, 'email' | 'fullName' | 'companyName' | 'edrpou' | 'passwordHash'>;
 
 /**
  * The accounts of the own sign-in: a company registers itself (confirmed by the link of a letter — nothing is created
@@ -65,11 +69,12 @@ export class AccountsService {
   ) {}
 
   // ── the sign-up of a company ───────────────────────────────────────────────────────────────────────────────────
-  async signup(dto: SignupDto, ip: string | null): Promise<{ message: string }> {
+  async signup(dto: SignupDto, ip: string | null): Promise<SignupAnswer> {
     if (!this.env.signupOpen) throw new ForbiddenException('Реєстрація нових компаній зараз закрита');
     const problems = passwordProblems(dto.password, dto.email);
     if (problems.length) throw fieldError('password', `Потрібно: ${problems.join(', ')}`);
     const email = lower(dto.email);
+    if (!this.env.signupConfirmEmail) return this.signupNow(dto, email, ip);
     if (await this.emailTaken(email)) {
       await this.send(email, alreadyRegisteredLetter(this.link('login'), this.link('forgot')));
     } else if (await this.entities.existsBy({ edrpou: dto.edrpou })) {
@@ -97,7 +102,30 @@ export class AccountsService {
   async confirmSignup(token: string, ip: string | null): Promise<{ email: string }> {
     const request = await this.signups.findOneBy({ tokenHash: tokenHash(token), expiresAt: MoreThan(new Date()) });
     if (!request) throw new GoneException('Посилання недійсне або застаріло — зареєструйтеся ще раз');
-    const account = await this.db.transaction(async (m) => {
+    const account = await this.createCompany(request, request.id);
+    await this.audit.record(account, 'SIGNUP', 'legal_entity', account.legalEntityId, ['name', 'edrpou'], ip);
+    return { email: account.email };
+  }
+
+  /**
+   * A stage without mail (SIGNUP_CONFIRM_EMAIL=false): the company and its head are made at once. Nothing confirms
+   * the email here, so a taken email or company is said openly — never in production with real clients.
+   */
+  private async signupNow(dto: SignupDto, email: string, ip: string | null): Promise<SignupAnswer> {
+    const account = await this.createCompany({
+      email,
+      fullName: dto.fullName,
+      companyName: dto.companyName,
+      edrpou: dto.edrpou,
+      passwordHash: await bcrypt.hash(dto.password, BCRYPT_ROUNDS),
+    });
+    await this.audit.record(account, 'SIGNUP', 'legal_entity', account.legalEntityId, ['name', 'edrpou'], ip);
+    return { message: SIGNUP_DONE, confirmed: true, email: account.email };
+  }
+
+  /** The company and the account of its head, in one transaction; the request of the letter (if any) is used up. */
+  private createCompany(request: CompanySignup, requestId?: string): Promise<Account> {
+    return this.db.transaction(async (m) => {
       // between the letter and the click the email or the company may have appeared here
       const emailTaken = await m
         .getRepository(Account)
@@ -131,11 +159,9 @@ export class AccountsService {
           passwordChangedAt: new Date(),
         }),
       );
-      await m.getRepository(SignupRequest).delete(request.id);
+      if (requestId) await m.getRepository(SignupRequest).delete(requestId);
       return created;
     });
-    await this.audit.record(account, 'SIGNUP', 'legal_entity', account.legalEntityId, ['name', 'edrpou'], ip);
-    return { email: account.email };
   }
 
   // ── a new password by a link ───────────────────────────────────────────────────────────────────────────────────

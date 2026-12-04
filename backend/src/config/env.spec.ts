@@ -29,6 +29,8 @@ describe('loadEnv', () => {
     expect(env.portalJwksUrl).toBe('');
     expect(env.signupOpen).toBe(true);
     expect(loadEnv({ SIGNUP_OPEN: 'false' }).signupOpen).toBe(false);
+    expect(env.signupConfirmEmail).toBe(true);
+    expect(loadEnv({ SIGNUP_CONFIRM_EMAIL: 'false' }).signupConfirmEmail).toBe(false);
   });
 
   it('production: the __Host- cookie and secure', () => {

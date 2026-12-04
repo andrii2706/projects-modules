@@ -66,6 +66,12 @@
               були.
             </ui-alert>
           }
+          @if (registered() && !portalDown()) {
+            <p class="mt-6 rounded-xl bg-ok/10 px-4 py-3 text-sm text-ok" role="status">
+              Компанію зареєстровано. Увійдіть з паролем, який ви щойно задали — під час першого
+              входу налаштуєте код з телефону.
+            </p>
+          }
           @if (portalDown()) {
             <ui-alert class="mt-6" tone="warning" heading="Портал не відповідає">
               Вхід зараз неможливий — спробуйте за хвилину.
