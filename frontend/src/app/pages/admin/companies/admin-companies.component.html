@@ -1,0 +1,224 @@
+<div class="mx-auto flex max-w-[1240px] flex-col gap-5 pt-4">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div class="min-w-0 flex-[1_1_420px]">
+      <p class="mb-1 text-[13px] text-muted">Адміністрування</p>
+      <h1 class="ui-title text-[26px]">Компанії</h1>
+      <p class="mt-1 max-w-[72ch] text-[15px] text-muted">
+        Усі компанії модуля: керівник, люди, робота, оплата й оферта. Відкрийте проєкти чи людей
+        компанії або змініть її реквізити.
+      </p>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <ui-page-loader label="Відкриваємо компанії…" />
+  } @else if (companies.error()) {
+    <div class="card p-5" role="alert">
+      <p class="text-sm">Не вдалося завантажити компанії.</p>
+      <ui-button class="mt-3" buttonClass="cursor-pointer" (click)="companies.reload()">
+        Спробувати ще раз
+      </ui-button>
+    </div>
+  } @else {
+    <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Підсумок">
+      <div class="card px-4 py-3">
+        <dt class="text-xs text-muted">Компаній</dt>
+        <dd class="mt-0.5 text-xl font-semibold tabular-nums">{{ totals().companies }}</dd>
+      </div>
+      <div class="card px-4 py-3">
+        <dt class="text-xs text-muted">Облікових записів</dt>
+        <dd class="mt-0.5 text-xl font-semibold tabular-nums">{{ totals().users }}</dd>
+      </div>
+      <div class="card px-4 py-3">
+        <dt class="text-xs text-muted">Відкритих проєктів</dt>
+        <dd class="mt-0.5 text-xl font-semibold tabular-nums">{{ totals().projects }}</dd>
+      </div>
+      <div class="card px-4 py-3">
+        <dt class="text-xs text-muted">Не оплачено</dt>
+        <dd
+          class="mt-0.5 text-xl font-semibold tabular-nums"
+          [class.text-danger]="totals().unpaid > 0"
+        >
+          {{ totals().unpaid }}
+        </dd>
+      </div>
+    </dl>
+
+    @if (editing(); as company) {
+      <!-- the requisites of one company: the statement of the offer names the head and the address -->
+      <form
+        class="card flex flex-col gap-4 p-5"
+        (submit)="save($event)"
+        novalidate
+        aria-labelledby="req-h"
+      >
+        <div>
+          <h2 id="req-h" class="text-base font-semibold">Реквізити «{{ company.name }}»</h2>
+          <p class="mt-0.5 text-sm text-muted">
+            ЄДРПОУ {{ company.edrpou }} не змінюється — за ним компанію знає портал.
+          </p>
+        </div>
+        <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+          <div class="sm:col-span-2">
+            <label class="label" for="req-name">Назва</label>
+            <input
+              id="req-name"
+              class="input h-10"
+              maxlength="300"
+              [value]="form().name"
+              [attr.aria-invalid]="!!fieldErrors()['name']"
+              (input)="setField('name', $event)"
+            />
+            @if (fieldErrors()['name']) {
+              <p class="mt-1 text-xs text-danger">{{ fieldErrors()['name'] }}</p>
+            }
+          </div>
+          <div>
+            <label class="label" for="req-head">Керівник (ПІБ)</label>
+            <input
+              id="req-head"
+              class="input h-10"
+              maxlength="200"
+              [value]="form().headName"
+              (input)="setField('headName', $event)"
+            />
+          </div>
+          <div>
+            <label class="label" for="req-position">Посада керівника</label>
+            <input
+              id="req-position"
+              class="input h-10"
+              maxlength="100"
+              [value]="form().headPosition"
+              (input)="setField('headPosition', $event)"
+            />
+          </div>
+          <div>
+            <label class="label" for="req-address">Адреса</label>
+            <input
+              id="req-address"
+              class="input h-10"
+              maxlength="300"
+              [value]="form().address"
+              (input)="setField('address', $event)"
+            />
+          </div>
+          <div>
+            <label class="label" for="req-industry">Як працює компанія</label>
+            <ui-select
+              inputId="req-industry"
+              placeholder="Не обрано"
+              [options]="industries"
+              [value]="form().industry"
+              (valueChange)="setIndustry($any($event) ?? '')"
+            />
+          </div>
+        </div>
+        @if (formError()) {
+          <ui-alert>{{ formError() }}</ui-alert>
+        }
+        <div class="flex flex-wrap gap-2">
+          <ui-button variant="primary" type="submit" buttonClass="cursor-pointer" [busy]="saving()">
+            Зберегти реквізити
+          </ui-button>
+          <ui-button variant="ghost" buttonClass="cursor-pointer" (click)="editing.set(null)">
+            Скасувати
+          </ui-button>
+        </div>
+      </form>
+    }
+
+    <!-- opaque, not glass: the row menus (position: fixed) stand by the viewport -->
+    <section
+      class="ui-solid overflow-hidden rounded-(--ui-radius-box) shadow-(--ui-shadow-lg)"
+      aria-labelledby="list-h"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-3 p-4 pb-3">
+        <h2 id="list-h" class="text-base font-semibold">Усі компанії</h2>
+        <input
+          class="input h-9 w-full sm:w-72"
+          type="search"
+          placeholder="Назва, ЄДРПОУ або email керівника"
+          aria-label="Пошук компанії"
+          [value]="search()"
+          (input)="search.set($any($event.target).value)"
+        />
+      </div>
+      <!-- ui-table is a glass card: its backdrop-filter would make it the box of the fixed row menus -->
+      <ui-table
+        class="rounded-none! border-0! shadow-none! [-webkit-backdrop-filter:none]! [backdrop-filter:none]!"
+        [loading]="companies.isLoading()"
+        [empty]="!rows().length"
+        emptyIcon="building"
+        [emptyTitle]="search() ? 'Нічого не знайдено' : 'У модулі ще немає компаній'"
+        [emptyText]="
+          search()
+            ? 'Змініть пошук.'
+            : 'Компанія з’явиться тут, щойно її керівник зареєструється на сторінці /projects/signup.'
+        "
+        [scrollable]="true"
+        label="Компанії модуля"
+      >
+        <table class="table-base min-w-[1060px]">
+          <thead>
+            <tr>
+              <th [title]="cols['company']!.full">{{ cols['company']!.short }}</th>
+              <th [title]="cols['head']!.full">{{ cols['head']!.short }}</th>
+              <th class="text-right" [title]="cols['users']!.full">{{ cols['users']!.short }}</th>
+              <th class="text-right" [title]="cols['projects']!.full">
+                {{ cols['projects']!.short }}
+              </th>
+              <th class="text-right" [title]="cols['issues']!.full">{{ cols['issues']!.short }}</th>
+              <th [title]="cols['activity']!.full">{{ cols['activity']!.short }}</th>
+              <th [title]="cols['payment']!.full">{{ cols['payment']!.short }}</th>
+              <th [title]="cols['offer']!.full">{{ cols['offer']!.short }}</th>
+              <th class="w-12"><span class="sr-only">Дії</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (c of rows(); track c.id) {
+              <tr>
+                <td>
+                  <p class="font-medium">{{ c.name }}</p>
+                  <p class="text-xs text-muted">
+                    {{ c.edrpou }} · {{ sources[c.source] }} {{ uaDate(c.createdAt) }}
+                  </p>
+                </td>
+                <td>
+                  @if (c.head; as h) {
+                    <p class="text-sm">{{ h.fullName }}</p>
+                    <p class="text-xs text-muted">{{ h.email }}</p>
+                  } @else {
+                    <span class="text-sm text-muted">—</span>
+                  }
+                </td>
+                <td class="text-right tabular-nums">{{ c.users }}</td>
+                <td class="text-right tabular-nums">{{ c.projects }}</td>
+                <td class="text-right tabular-nums">{{ c.openIssues }}</td>
+                <td class="text-sm whitespace-nowrap text-muted">
+                  {{ dateTime(c.lastActivityAt) || '—' }}
+                </td>
+                <td>
+                  <span class="badge" [class]="tones[payments[c.payment].tone]">{{
+                    payments[c.payment].text
+                  }}</span>
+                  @if (c.paymentUntil) {
+                    <p class="mt-0.5 text-xs text-muted">до {{ uaDate(c.paymentUntil) }}</p>
+                  }
+                </td>
+                <td>
+                  <span class="badge" [class]="tones[offers[c.offer].tone]">{{
+                    offers[c.offer].text
+                  }}</span>
+                </td>
+                <td class="text-right">
+                  <ui-menu [actions]="actions(c)" [label]="'Дії: ' + c.name" />
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </ui-table>
+    </section>
+  }
+</div>

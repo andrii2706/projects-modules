@@ -52,6 +52,8 @@ import { loaded } from '../../shared/utils/resource.utils';
 import { dateTimeText, formatDuration } from '../../shared/utils/time.utils';
 import { VocabularyService } from '../../shared/services/vocabulary.service';
 import type { SelectOption } from '@mr/ui';
+import { CompanyPickerComponent } from '../../shared/components/company-picker/company-picker.component';
+import { CompanyScopeService } from '../../shared/services/company-scope.service';
 
 interface Drag {
   key: string;
@@ -83,6 +85,7 @@ function periodOf(scale: GanttScale, today = todayIso()) {
   selector: 'app-workload',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    CompanyPickerComponent,
     RouterLink,
     UiDateInputComponent,
     UiPageLoaderComponent,
@@ -97,6 +100,8 @@ function periodOf(scale: GanttScale, today = todayIso()) {
   host: { '(document:pointermove)': 'dragMove($event)', '(document:pointerup)': 'dragEnd()' },
 })
 export class WorkloadComponent {
+  /** The main administrator has no company: this page of one company waits for his choice (never a 409). */
+  protected readonly scope = inject(CompanyScopeService);
   private readonly vocabulary = inject(VocabularyService);
   /** The words of the company («епік · історія» of IT, «робота · ділянка» of an audit firm). */
   protected readonly words = this.vocabulary.words;
@@ -125,11 +130,13 @@ export class WorkloadComponent {
     return { from, to, projects: this.project() ? [this.project()] : undefined };
   });
   protected readonly data = resource({
-    params: () => this.filter(),
-    loader: ({ params }) => this.api.workload(params),
+    params: () => this.scope.params() && { ...this.scope.params(), ...this.filter() },
+    loader: ({ params: { from, to, projects } }) => this.api.workload({ from, to, projects }),
   });
   protected readonly view = computed(() => loaded(this.data) ?? null);
-  protected readonly loading = delayedBusy(computed(() => !this.data.error() && !this.view()));
+  protected readonly loading = delayedBusy(
+    computed(() => !this.scope.missing() && !this.data.error() && !this.view()),
+  );
 
   protected readonly dayPx = computed(() => GANTT_SCALES.find((s) => s.id === this.scale())!.dayPx);
   protected readonly columns = computed(() => {

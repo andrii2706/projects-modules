@@ -14,6 +14,7 @@ import { MailService } from '../notifications/mail.service.js';
 import type { SsoTicketClaims, SupportGrant } from '../platform/contracts/session.js';
 import type { AccessView, Admission, ProjectsUser } from '../shared/interfaces/auth.interface.js';
 import type { InviteDto, UpdateAccessDto } from './access.dto.js';
+import { isMainAdmin, requireEntity } from '../common/utils/entity-scope.utils.js';
 import { canManageAccess, invitationExpiry, normalizeEmail } from './utils/access.utils.js';
 
 /**
@@ -214,9 +215,10 @@ export class AccessService {
 
   /** The company whose access the user manages; anybody else — 403. */
   private managed(user: ProjectsUser): string {
-    if (!canManageAccess(user) || !user.legalEntityId) {
-      throw new ForbiddenException('Доступом до модуля керує керівник компанії');
-    }
+    if (!canManageAccess(user)) throw new ForbiddenException('Доступом до модуля керує керівник компанії');
+    // the main administrator names the company (the selector of the page); the heads — their own
+    if (isMainAdmin(user)) return requireEntity(user);
+    if (!user.legalEntityId) throw new ForbiddenException('Доступом до модуля керує керівник компанії');
     return user.legalEntityId;
   }
 }

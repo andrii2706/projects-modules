@@ -1,6 +1,8 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { COMPANY_HEADER } from '../constants/admin.constants';
+import { CompanyScopeService } from './company-scope.service';
 import type {
   BoardView,
   ChecklistItemView,
@@ -39,6 +41,7 @@ const k = (key: string) => encodeURIComponent(key);
 @Injectable({ providedIn: 'root' })
 export class ProjectsApiService {
   private readonly http = inject(HttpClient);
+  private readonly scope = inject(CompanyScopeService);
 
   company() {
     return firstValueFrom(this.http.get<CompanyView>('api/company'));
@@ -60,16 +63,25 @@ export class ProjectsApiService {
     return firstValueFrom(this.http.get<DashboardView>('api/dashboard', { params }));
   }
 
-  people(): Promise<PersonItem[]> {
-    return firstValueFrom(this.http.get<PersonItem[]>('api/people'));
+  /** The colleagues; of the company of a project (the main administrator has none of his own). */
+  people(projectKey?: string): Promise<PersonItem[]> {
+    return firstValueFrom(this.http.get<PersonItem[]>('api/people', this.companyOf(projectKey)));
   }
 
   projects(): Promise<ProjectListItem[]> {
     return firstValueFrom(this.http.get<ProjectListItem[]>('api/projects'));
   }
 
-  createProject(form: CreateProjectForm): Promise<ProjectView> {
-    return firstValueFrom(this.http.post<ProjectView>('api/projects', form));
+  /** A new project; the main administrator names the company it belongs to. */
+  createProject(form: CreateProjectForm, companyId?: string | null): Promise<ProjectView> {
+    const options = companyId ? { headers: { [COMPANY_HEADER]: companyId } } : {};
+    return firstValueFrom(this.http.post<ProjectView>('api/projects', form, options));
+  }
+
+  /** The header naming the company of a project for a request of the main administrator (none for the others). */
+  private companyOf(projectKey: string | undefined) {
+    const company = projectKey && this.scope.active() ? this.scope.companyOfKey(projectKey) : null;
+    return company ? { headers: { [COMPANY_HEADER]: company } } : {};
   }
 
   project(key: string): Promise<ProjectView> {

@@ -25,6 +25,8 @@ import { ProjectsApiService } from '../../shared/services/projects-api.service';
 import { SessionService } from '../../shared/services/session.service';
 import { canManageAccess } from '../../shared/utils/access.utils';
 import { apiMessage } from '../../shared/utils/projects.utils';
+import { CompanyPickerComponent } from '../../shared/components/company-picker/company-picker.component';
+import { CompanyScopeService } from '../../shared/services/company-scope.service';
 
 /**
  * «Компанія»: how the company works with projects. The words of the whole module follow it — IT keeps Scrum and
@@ -34,15 +36,20 @@ import { apiMessage } from '../../shared/utils/projects.utils';
 @Component({
   selector: 'app-company',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiAlertComponent, UiPageLoaderComponent, UiButtonComponent],
+  imports: [CompanyPickerComponent, UiAlertComponent, UiPageLoaderComponent, UiButtonComponent],
   templateUrl: './company.component.html',
 })
 export class CompanyComponent {
+  /** The main administrator has no company: this page of one company waits for his choice (never a 409). */
+  protected readonly scope = inject(CompanyScopeService);
   private readonly api = inject(ProjectsApiService);
   private readonly session = inject(SessionService);
   private readonly toast = inject(UiToastService);
 
-  protected readonly company = resource({ loader: () => this.api.company() });
+  protected readonly company = resource({
+    params: () => this.scope.params(),
+    loader: () => this.api.company(),
+  });
   protected readonly loading = delayedBusy(
     computed(() => this.company.isLoading() && !this.company.hasValue()),
   );
@@ -79,7 +86,8 @@ export class CompanyComponent {
     try {
       const saved = await this.api.setIndustry(this.chosen());
       this.company.set(saved);
-      this.session.setIndustry(saved.industry);
+      // the words of the module follow the company of the session (the main administrator has none)
+      if (!this.scope.active()) this.session.setIndustry(saved.industry);
       this.toast.success(`Збережено: ${VOCABULARY[this.chosen()].title}. Назви модуля оновлено.`);
     } catch (err) {
       this.error.set(apiMessage(err, 'Не вдалося зберегти'));

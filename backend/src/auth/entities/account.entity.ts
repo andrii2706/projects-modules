@@ -22,8 +22,13 @@ export class Account {
   @Column({ name: 'password_changed_at', type: 'timestamptz', nullable: true })
   passwordChangedAt: Date | null;
 
+  /** A temporary password of the main administrator: changed at the first sign-in (before the code from the phone). */
   @Column({ name: 'must_change_password', type: 'boolean', default: false })
   mustChangePassword: boolean;
+
+  /** Until when the temporary password works; null — not a temporary one. */
+  @Column({ name: 'temporary_password_expires_at', type: 'timestamptz', nullable: true })
+  temporaryPasswordExpiresAt: Date | null;
 
   @Column({ name: 'failed_count', type: 'smallint', default: 0 })
   failedCount: number;

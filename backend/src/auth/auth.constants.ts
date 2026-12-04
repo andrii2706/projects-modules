@@ -20,8 +20,17 @@ export const COMPANY_ROLES = ['ENTITY_ADMIN', 'DIRECTOR', 'HR'] as const;
 /** Who invites people, changes their roles and switches them off: the heads of the company. */
 export const ACCESS_MANAGER_ROLES: readonly string[] = ['ENTITY_ADMIN', 'DIRECTOR'];
 export const ADMIN_ROLE = 'ADMIN';
-/** What the main administrator opens while the module has no company yet: his session and «Оплати модуля». */
-export const ADMIN_OPEN_PATHS: readonly string[] = ['/api/auth', '/api/billing/vendor'];
+/**
+ * The main administrator has no company: he sees every one of them (as in «Військовий облік»). A page that works
+ * inside one company (its people, its dashboard, a new project) names it by this header of the request; without
+ * it the lists hold every company.
+ */
+export const COMPANY_HEADER = 'x-company-id';
+/** The answer when a page of one company is asked by the main administrator without naming the company. */
+export const COMPANY_REQUIRED = 'COMPANY_REQUIRED';
+export const COMPANY_REQUIRED_MESSAGE = 'Оберіть компанію';
+/** A temporary password the main administrator issues works so many hours (then he issues a new one). */
+export const TEMPORARY_PASSWORD_HOURS = 72;
 /** An invitation waits so many days for the first entrance. */
 export const INVITATION_DAYS = 14;
 /** The support access of the main administrator — read-only: only these methods pass. */

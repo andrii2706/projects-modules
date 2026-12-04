@@ -32,6 +32,7 @@ import type {
 import { DEFAULT_TEMPLATE, MANAGER_ROLES, MAX_COLUMNS, PALETTE, TEMPLATES } from './projects.constants.js';
 import { RANK_STEP } from '../issues/utils/rank.utils.js';
 import { personOf } from './utils/project.utils.js';
+import { isMainAdmin } from '../common/utils/entity-scope.utils.js';
 
 interface ProjectRow {
   id: string;
@@ -52,6 +53,8 @@ interface ProjectRow {
   deadline_date: string | null;
   deadline_time: string | null;
   progress: number;
+  company_id: string;
+  company_name: string;
 }
 
 /**
@@ -88,7 +91,9 @@ export class ProjectsService {
   ) {}
 
   private async rows(user: ProjectsUser, where = '', params: unknown[] = []): Promise<ProjectListItem[]> {
-    const entity = this.access.entityOf(user);
+    // the main administrator without a company named: the projects of every company
+    const entity = this.access.scopeOf(user);
+    const admin = isMainAdmin(user);
     const rows: ProjectRow[] = await this.db.query(
       `SELECT p.id, p.key, p.name, p.type, p.color, p.lead_id, a.full_name AS lead_name, p.archived_at,
               (s.account_id IS NOT NULL) AS starred, p.created_by,
@@ -97,14 +102,16 @@ export class ProjectsService {
               count(i.id) FILTER (WHERE c.category <> 'done') AS open_issues,
               count(i.id) FILTER (WHERE c.category = 'progress') AS in_progress,
               (SELECT sum(w.wip_limit) FROM board_columns w WHERE w.project_id = p.id) AS wip_limit,
-              greatest(p.updated_at, max(i.updated_at)) AS updated
+              greatest(p.updated_at, max(i.updated_at)) AS updated,
+              le.id AS company_id, le.name AS company_name
          FROM projects p
+         JOIN legal_entities le ON le.id = p.legal_entity_id
          LEFT JOIN accounts a ON a.id = p.lead_id
          LEFT JOIN project_stars s ON s.project_id = p.id AND s.account_id = $2
          LEFT JOIN issues i ON i.project_id = p.id
          LEFT JOIN board_columns c ON c.id = i.column_id
-        WHERE p.legal_entity_id = $1 ${this.access.visibleSql(user, 'p', 2)} ${where}
-        GROUP BY p.id, a.full_name, s.account_id
+        WHERE ($1::uuid IS NULL OR p.legal_entity_id = $1) ${this.access.visibleSql(user, 'p', 2)} ${where}
+        GROUP BY p.id, a.full_name, s.account_id, le.id
         ORDER BY (s.account_id IS NOT NULL) DESC, updated DESC`,
       [entity, user.id, ...params],
     );
@@ -127,6 +134,8 @@ export class ProjectsService {
       deadlineDate: r.deadline_date,
       deadlineTime: r.deadline_time,
       progress: Number(r.progress ?? 0),
+      // the main administrator sees every company — each project says whose it is
+      company: admin ? { id: r.company_id, name: r.company_name } : null,
     }));
   }
 
@@ -135,12 +144,12 @@ export class ProjectsService {
   }
 
   async home(user: ProjectsUser): Promise<HomeView> {
-    const entity = this.access.entityOf(user);
+    const entity = this.access.scopeOf(user);
     const recent = (await this.rows(user, 'AND p.archived_at IS NULL')).slice(0, 6);
     const mine = `FROM issues i
          JOIN board_columns c ON c.id = i.column_id
          JOIN projects p ON p.id = i.project_id
-        WHERE i.legal_entity_id = $1 AND i.assignee_id = $2 AND c.category <> 'done' AND p.archived_at IS NULL
+        WHERE ($1::uuid IS NULL OR i.legal_entity_id = $1) AND i.assignee_id = $2 AND c.category <> 'done' AND p.archived_at IS NULL
           ${this.access.visibleSql(user, 'p', 2)}`;
     const assigned: (Omit<MyIssueItem, 'key' | 'dueDate'> & {
       project_key: string;
@@ -174,7 +183,7 @@ export class ProjectsService {
          JOIN issues i ON i.id = e.issue_id
          JOIN projects p ON p.id = i.project_id
          LEFT JOIN accounts a ON a.id = e.actor_id
-        WHERE i.legal_entity_id = $1 AND (i.assignee_id = $2 OR i.reporter_id = $2)
+        WHERE ($1::uuid IS NULL OR i.legal_entity_id = $1) AND (i.assignee_id = $2 OR i.reporter_id = $2)
           AND e.actor_id IS DISTINCT FROM $2 AND e.at > now() - interval '30 days'
           ${this.access.visibleSql(user, 'p', 2)}
         ORDER BY e.at DESC

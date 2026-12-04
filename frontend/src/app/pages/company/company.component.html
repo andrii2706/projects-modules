@@ -1,94 +1,108 @@
-<div class="mx-auto flex max-w-[980px] flex-col gap-5 pt-4">
-  <div>
+@if (scope.missing()) {
+  <!-- the main administrator: a page of one company — he chooses the company first -->
+  <div class="flex flex-col gap-4 pt-4">
     <h1 class="text-[26px] font-semibold">Компанія</h1>
-    @if (company.hasValue()) {
-      <p class="mt-1 text-[15px] text-muted">
-        {{ company.value().name }} · ЄДРПОУ
-        <span class="font-mono">{{ company.value().edrpou }}</span>
-      </p>
-    }
+    <app-company-picker
+      inputId="page-company"
+      hint="Оберіть компанію, налаштування якої відкрити. Реквізити всіх компаній — у «Компаніях»."
+    />
   </div>
-
-  @if (loading()) {
-    <ui-page-loader label="Відкриваємо налаштування компанії…" />
-  } @else if (company.error()) {
-    <div class="card p-5" role="alert">
-      <p class="text-sm">Не вдалося завантажити налаштування.</p>
-      <ui-button class="mt-3" (click)="company.reload()"> Спробувати ще раз </ui-button>
-    </div>
-  } @else if (company.hasValue()) {
-    <section class="card p-5" aria-labelledby="ind-h">
-      <h2 id="ind-h" class="text-base font-semibold">Як компанія працює з проєктами</h2>
-      <p class="mt-1 max-w-[70ch] text-sm text-muted">
-        Від цього залежать назви в модулі, шаблони проєктів і підказки. Дані не змінюються —
-        змінюються лише слова, тож обрати інше можна будь-коли.
-      </p>
-
-      <div class="mt-4 grid gap-3 sm:grid-cols-2" role="radiogroup" aria-labelledby="ind-h">
-        @for (c of choices; track c.id) {
-          <label
-            class="flex gap-3 rounded-xl border p-4"
-            [class]="
-              (chosen() === c.id ? 'border-brand-600 bg-brand-50' : 'border-line') +
-              (canEdit() ? ' cursor-pointer hover:bg-sunken' : '')
-            "
-          >
-            <input
-              type="radio"
-              name="industry"
-              class="radio mt-1"
-              [checked]="chosen() === c.id"
-              [disabled]="!canEdit()"
-              (change)="chosen.set(c.id)"
-            />
-            <span class="min-w-0">
-              <b class="block text-[15px]">{{ c.words.title }}</b>
-              <span class="mt-0.5 block text-[13px] text-muted">{{ c.words.description }}</span>
-              <span class="mt-2 block text-xs text-ink">{{ wordsLine(c.id) }}</span>
-            </span>
-          </label>
-        }
-      </div>
-
-      <div class="mt-5 rounded-xl bg-sunken p-4" aria-live="polite">
-        <p class="text-[11px] text-muted">Як це виглядатиме</p>
-        <p class="mt-1.5 text-sm">{{ words().projectIs }}</p>
-        <p class="mt-1 text-[13px] text-muted">
-          Приклади проєктів: {{ words().examples.join(' · ') }}.
+} @else {
+  @if (scope.active()) {
+    <app-company-picker class="mb-4 block" inputId="page-company" />
+  }
+  <div class="mx-auto flex max-w-[980px] flex-col gap-5 pt-4">
+    <div>
+      <h1 class="text-[26px] font-semibold">Компанія</h1>
+      @if (company.hasValue()) {
+        <p class="mt-1 text-[15px] text-muted">
+          {{ company.value().name }} · ЄДРПОУ
+          <span class="font-mono">{{ company.value().edrpou }}</span>
         </p>
-        <p class="mt-2 text-[13px] text-muted">
-          Шаблони:
-          {{
-            words()
-              .templates.map((t) => t.name)
-              .join(', ')
-          }}.
-          @if (!words().points) {
-            Без спринтів, епіків і story points.
-          }
-        </p>
-      </div>
-
-      @if (error()) {
-        <ui-alert class="mt-4">{{ error() }}</ui-alert>
       }
-      @if (canEdit()) {
-        <div class="mt-5 flex flex-wrap items-center gap-3">
-          <ui-button
-            variant="primary"
-            [busy]="saving()"
-            [disabled]="!changed() || saving()"
-            (click)="save()"
-          >
-            Зберегти
-          </ui-button>
-          @if (!company.value().industryChosen) {
-            <span class="text-[13px] text-muted">Ще не обрано — зараз діють загальні назви.</span>
+    </div>
+
+    @if (loading()) {
+      <ui-page-loader label="Відкриваємо налаштування компанії…" />
+    } @else if (company.error()) {
+      <div class="card p-5" role="alert">
+        <p class="text-sm">Не вдалося завантажити налаштування.</p>
+        <ui-button class="mt-3" (click)="company.reload()"> Спробувати ще раз </ui-button>
+      </div>
+    } @else if (company.hasValue()) {
+      <section class="card p-5" aria-labelledby="ind-h">
+        <h2 id="ind-h" class="text-base font-semibold">Як компанія працює з проєктами</h2>
+        <p class="mt-1 max-w-[70ch] text-sm text-muted">
+          Від цього залежать назви в модулі, шаблони проєктів і підказки. Дані не змінюються —
+          змінюються лише слова, тож обрати інше можна будь-коли.
+        </p>
+
+        <div class="mt-4 grid gap-3 sm:grid-cols-2" role="radiogroup" aria-labelledby="ind-h">
+          @for (c of choices; track c.id) {
+            <label
+              class="flex gap-3 rounded-xl border p-4"
+              [class]="
+                (chosen() === c.id ? 'border-brand-600 bg-brand-50' : 'border-line') +
+                (canEdit() ? ' cursor-pointer hover:bg-sunken' : '')
+              "
+            >
+              <input
+                type="radio"
+                name="industry"
+                class="radio mt-1"
+                [checked]="chosen() === c.id"
+                [disabled]="!canEdit()"
+                (change)="chosen.set(c.id)"
+              />
+              <span class="min-w-0">
+                <b class="block text-[15px]">{{ c.words.title }}</b>
+                <span class="mt-0.5 block text-[13px] text-muted">{{ c.words.description }}</span>
+                <span class="mt-2 block text-xs text-ink">{{ wordsLine(c.id) }}</span>
+              </span>
+            </label>
           }
         </div>
-      } @else {
-        <p class="mt-4 text-[13px] text-muted">Змінює керівник компанії.</p>
-      }
-    </section>
-  }
-</div>
+
+        <div class="mt-5 rounded-xl bg-sunken p-4" aria-live="polite">
+          <p class="text-[11px] text-muted">Як це виглядатиме</p>
+          <p class="mt-1.5 text-sm">{{ words().projectIs }}</p>
+          <p class="mt-1 text-[13px] text-muted">
+            Приклади проєктів: {{ words().examples.join(' · ') }}.
+          </p>
+          <p class="mt-2 text-[13px] text-muted">
+            Шаблони:
+            {{
+              words()
+                .templates.map((t) => t.name)
+                .join(', ')
+            }}.
+            @if (!words().points) {
+              Без спринтів, епіків і story points.
+            }
+          </p>
+        </div>
+
+        @if (error()) {
+          <ui-alert class="mt-4">{{ error() }}</ui-alert>
+        }
+        @if (canEdit()) {
+          <div class="mt-5 flex flex-wrap items-center gap-3">
+            <ui-button
+              variant="primary"
+              [busy]="saving()"
+              [disabled]="!changed() || saving()"
+              (click)="save()"
+            >
+              Зберегти
+            </ui-button>
+            @if (!company.value().industryChosen) {
+              <span class="text-[13px] text-muted">Ще не обрано — зараз діють загальні назви.</span>
+            }
+          </div>
+        } @else {
+          <p class="mt-4 text-[13px] text-muted">Змінює керівник компанії.</p>
+        }
+      </section>
+    }
+  </div>
+}

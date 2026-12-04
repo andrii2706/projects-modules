@@ -1,0 +1,403 @@
+<div class="mx-auto flex max-w-[1240px] flex-col gap-5 pt-4">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div class="min-w-0 flex-[1_1_420px]">
+      <p class="mb-1 text-[13px] text-muted">Адміністрування</p>
+      <h1 class="ui-title text-[26px]">Користувачі</h1>
+      <p class="mt-1 max-w-[72ch] text-[15px] text-muted">
+        Усі облікові записи модуля. Новому користувачу видається тимчасовий пароль — під час першого
+        входу людина задасть власний і налаштує код з телефону. Усі дії записуються в журнал.
+      </p>
+    </div>
+    @if (!creating()) {
+      <ui-button variant="primary" icon="plus" buttonClass="cursor-pointer" (click)="openCreate()">
+        Новий користувач
+      </ui-button>
+    }
+  </div>
+
+  @if (issued(); as i) {
+    <!-- the temporary password: shown once, never stored as text -->
+    <section class="rounded-xl border border-warning/40 bg-warning/10 p-5" role="alert">
+      <p class="font-semibold text-warning">
+        {{ i.reason === 'new' ? 'Обліковий запис створено' : 'Новий тимчасовий пароль' }} — «{{
+          i.user.fullName
+        }}»
+      </p>
+      <p class="mt-1 text-sm text-muted">
+        Пароль показується лише зараз: передайте його особисто або телефоном. Діє до
+        {{ dateTime(i.expiresAt) }}; під час першого входу {{ i.user.email }} задасть власний.
+      </p>
+      <div class="mt-3 flex flex-wrap items-center gap-2">
+        <code
+          class="rounded-lg border border-line bg-surface px-3 py-2 font-mono text-base tracking-wider select-all"
+          >{{ i.temporaryPassword }}</code
+        >
+        <ui-button
+          [icon]="copied() ? 'check' : 'copy'"
+          buttonClass="cursor-pointer"
+          (click)="copyPassword()"
+        >
+          {{ copied() ? 'Скопійовано' : 'Копіювати' }}
+        </ui-button>
+        <ui-button variant="ghost" buttonClass="cursor-pointer" (click)="issued.set(null)">
+          Сховати
+        </ui-button>
+      </div>
+    </section>
+  }
+
+  @if (creating()) {
+    <form
+      class="card flex flex-col gap-4 p-5"
+      (submit)="create($event)"
+      novalidate
+      aria-labelledby="new-h"
+    >
+      <h2 id="new-h" class="text-base font-semibold">Новий користувач</h2>
+      <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+        <div>
+          <label class="label" for="new-name">Прізвище та ім’я</label>
+          <input
+            id="new-name"
+            class="input h-10"
+            maxlength="200"
+            autocomplete="off"
+            [value]="form().fullName"
+            [attr.aria-invalid]="!!formErrors()['fullName']"
+            (input)="setForm('fullName', $any($event.target).value)"
+          />
+          @if (formErrors()['fullName']) {
+            <p class="mt-1 text-xs text-danger">{{ formErrors()['fullName'] }}</p>
+          }
+        </div>
+        <div>
+          <label class="label" for="new-email">Email для входу</label>
+          <input
+            id="new-email"
+            class="input h-10"
+            type="email"
+            maxlength="200"
+            autocomplete="off"
+            placeholder="name@company.ua"
+            [value]="form().email"
+            [attr.aria-invalid]="!!formErrors()['email']"
+            (input)="setForm('email', $any($event.target).value)"
+          />
+          @if (formErrors()['email']) {
+            <p class="mt-1 text-xs text-danger">{{ formErrors()['email'] }}</p>
+          }
+        </div>
+        <div>
+          <label class="label" for="new-role">Роль</label>
+          <ui-select
+            inputId="new-role"
+            [options]="roleItems"
+            [value]="form().role"
+            (valueChange)="setForm('role', $any($event) ?? 'HR')"
+          />
+        </div>
+        <div>
+          <label class="label" for="new-company">Компанія</label>
+          @if (form().role === 'ADMIN') {
+            <p class="flex h-10 items-center text-sm text-muted">
+              Головний адміністратор бачить усі компанії
+            </p>
+          } @else {
+            <ui-select
+              inputId="new-company"
+              placeholder="Оберіть компанію"
+              [options]="scope.options()"
+              [value]="form().legalEntityId"
+              [searchable]="scope.options().length > 7"
+              [invalid]="!!formErrors()['legalEntityId']"
+              (valueChange)="setForm('legalEntityId', $any($event) ?? '')"
+            />
+            @if (formErrors()['legalEntityId']) {
+              <p class="mt-1 text-xs text-danger">{{ formErrors()['legalEntityId'] }}</p>
+            }
+          }
+        </div>
+      </div>
+      @if (formError()) {
+        <ui-alert>{{ formError() }}</ui-alert>
+      }
+      <div class="flex flex-wrap gap-2">
+        <ui-button variant="primary" type="submit" buttonClass="cursor-pointer" [busy]="saving()">
+          Створити й показати пароль
+        </ui-button>
+        <ui-button variant="ghost" buttonClass="cursor-pointer" (click)="creating.set(false)">
+          Скасувати
+        </ui-button>
+      </div>
+    </form>
+  }
+
+  @if (confirmText(); as c) {
+    <!-- the confirmation on the page (never a window of the browser) -->
+    <section
+      class="rounded-xl border border-danger/30 bg-danger/5 p-5"
+      role="alertdialog"
+      aria-labelledby="confirm-h"
+      aria-describedby="confirm-text"
+    >
+      <p id="confirm-h" class="font-semibold">{{ c.title }}</p>
+      <p id="confirm-text" class="mt-1 max-w-[80ch] text-sm text-muted">{{ c.text }}</p>
+      @if (actionError()) {
+        <ui-alert class="mt-3">{{ actionError() }}</ui-alert>
+      }
+      <div class="mt-4 flex flex-wrap gap-2">
+        <ui-button
+          variant="danger"
+          buttonClass="cursor-pointer"
+          [busy]="running()"
+          (click)="confirm()"
+        >
+          {{ c.button }}
+        </ui-button>
+        <ui-button variant="ghost" buttonClass="cursor-pointer" (click)="pending.set(null)">
+          Скасувати
+        </ui-button>
+      </div>
+    </section>
+  } @else if (actionError()) {
+    <ui-alert>{{ actionError() }}</ui-alert>
+  }
+
+  @if (editing(); as u) {
+    <form
+      class="card flex flex-col gap-4 p-5"
+      (submit)="saveEdit($event)"
+      novalidate
+      aria-labelledby="edit-h"
+    >
+      <div>
+        <h2 id="edit-h" class="text-base font-semibold">{{ u.fullName }}</h2>
+        <p class="text-sm text-muted">{{ u.email }}</p>
+      </div>
+      <div class="grid gap-x-4 gap-y-3 sm:grid-cols-3">
+        <div>
+          <label class="label" for="edit-name">Прізвище та ім’я</label>
+          <input
+            id="edit-name"
+            class="input h-10"
+            maxlength="200"
+            [value]="editForm().fullName"
+            (input)="setEdit('fullName', $any($event.target).value)"
+          />
+        </div>
+        <div>
+          <label class="label" for="edit-role">Роль</label>
+          <ui-select
+            inputId="edit-role"
+            [options]="roleItems"
+            [value]="editForm().role"
+            [disabled]="u.self || u.protected"
+            (valueChange)="setEdit('role', $any($event) ?? u.role)"
+          />
+        </div>
+        <div>
+          <label class="label" for="edit-company">Компанія</label>
+          @if (editForm().role === 'ADMIN') {
+            <p class="flex h-10 items-center text-sm text-muted">Усі компанії</p>
+          } @else {
+            <ui-select
+              inputId="edit-company"
+              placeholder="Оберіть компанію"
+              [options]="scope.options()"
+              [value]="editForm().legalEntityId"
+              [searchable]="scope.options().length > 7"
+              (valueChange)="setEdit('legalEntityId', $any($event) ?? '')"
+            />
+          }
+        </div>
+      </div>
+      <p class="text-xs text-muted">
+        Нова роль чи компанія завершує сеанси людини — вона увійде знову.
+      </p>
+      @if (editError()) {
+        <ui-alert>{{ editError() }}</ui-alert>
+      }
+      <div class="flex flex-wrap gap-2">
+        <ui-button variant="primary" type="submit" buttonClass="cursor-pointer" [busy]="running()">
+          Зберегти
+        </ui-button>
+        <ui-button variant="ghost" buttonClass="cursor-pointer" (click)="editing.set(null)">
+          Скасувати
+        </ui-button>
+      </div>
+    </form>
+  }
+
+  @if (loading()) {
+    <ui-page-loader label="Відкриваємо користувачів…" />
+  } @else if (users.error() && !page()) {
+    <div class="card p-5" role="alert">
+      <p class="text-sm">Не вдалося завантажити користувачів.</p>
+      <ui-button class="mt-3" buttonClass="cursor-pointer" (click)="users.reload()">
+        Спробувати ще раз
+      </ui-button>
+    </div>
+  } @else {
+    <!-- opaque, not glass: the row menus (position: fixed) stand by the viewport -->
+    <section
+      class="ui-solid overflow-hidden rounded-(--ui-radius-box) shadow-(--ui-shadow-lg)"
+      aria-label="Облікові записи"
+    >
+      <div
+        class="grid gap-3 p-4 pb-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]"
+      >
+        <div class="relative">
+          <ui-icon
+            name="search"
+            [size]="16"
+            class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint"
+          />
+          <input
+            class="input h-9 pl-9"
+            type="search"
+            placeholder="Ім’я, email або компанія"
+            aria-label="Пошук користувача"
+            [value]="searchText()"
+            (input)="typeSearch($any($event.target).value)"
+          />
+        </div>
+        <ui-select
+          size="sm"
+          ariaLabel="Стан"
+          placeholder="Усі стани"
+          [clearable]="true"
+          [options]="statusItems"
+          [value]="query().status"
+          (valueChange)="setStatus($any($event) ?? '')"
+        />
+        <ui-select
+          size="sm"
+          ariaLabel="Компанія"
+          placeholder="Усі компанії"
+          [clearable]="true"
+          [options]="scope.options()"
+          [value]="query().companyId"
+          [searchable]="scope.options().length > 7"
+          (valueChange)="setCompany($any($event) ?? '')"
+        />
+        <ui-select
+          size="sm"
+          ariaLabel="Роль"
+          placeholder="Усі ролі"
+          [clearable]="true"
+          [options]="roleFilterItems"
+          [value]="query().role"
+          (valueChange)="setRole($any($event) ?? '')"
+        />
+      </div>
+      <!-- ui-table is a glass card: its backdrop-filter would make it the box of the fixed row menus -->
+      <ui-table
+        class="rounded-none! border-0! shadow-none! [-webkit-backdrop-filter:none]! [backdrop-filter:none]!"
+        [loading]="users.isLoading()"
+        [skeletonRows]="6"
+        [empty]="!rows().length"
+        emptyIcon="users"
+        [emptyTitle]="filtered() ? 'Нікого не знайдено' : 'Облікових записів ще немає'"
+        [emptyText]="filtered() ? 'Змініть пошук або фільтри.' : ''"
+        [scrollable]="true"
+        label="Облікові записи модуля"
+      >
+        <!-- a phone: a list of cards (the menu of a row stays in sight) -->
+        <ul class="divide-y divide-line sm:hidden" aria-label="Облікові записи">
+          @for (u of rows(); track u.id) {
+            <li class="flex items-start gap-3 px-4 py-3">
+              <div class="min-w-0 flex-1">
+                <p class="font-medium">{{ u.fullName }}</p>
+                <p class="truncate text-xs text-muted">{{ u.email }}{{ u.self ? ' · ви' : '' }}</p>
+                <p class="mt-1 text-xs text-muted">
+                  {{ roleLabel(u.role) }} ·
+                  {{ u.company?.name ?? (u.role === 'ADMIN' ? 'усі компанії' : '—') }}
+                </p>
+                <div class="mt-1.5 flex flex-wrap gap-1">
+                  @for (b of badges(u); track b.text) {
+                    <span class="badge" [class]="tones[b.tone]">{{ b.text }}</span>
+                  }
+                </div>
+              </div>
+              <ui-menu [actions]="actions(u)" [label]="'Дії: ' + u.fullName" />
+            </li>
+          }
+        </ul>
+        <table class="table-base hidden min-w-[900px] sm:table">
+          <thead>
+            <tr>
+              <th [title]="cols['user']!.full">{{ cols['user']!.short }}</th>
+              <th [title]="cols['company']!.full">{{ cols['company']!.short }}</th>
+              <th [title]="cols['role']!.full">{{ cols['role']!.short }}</th>
+              <th [title]="cols['state']!.full">{{ cols['state']!.short }}</th>
+              <th [title]="cols['signIn']!.full">{{ cols['signIn']!.short }}</th>
+              <th class="w-12"><span class="sr-only">Дії</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (u of rows(); track u.id) {
+              <tr>
+                <td>
+                  <p class="font-medium">{{ u.fullName }}</p>
+                  <p class="text-xs text-muted">{{ u.email }}{{ u.self ? ' · ви' : '' }}</p>
+                </td>
+                <td class="text-sm">
+                  @if (u.company; as c) {
+                    {{ c.name }}
+                  } @else if (u.role === 'ADMIN') {
+                    <span class="text-muted">усі компанії</span>
+                  } @else {
+                    <span class="text-muted">—</span>
+                  }
+                </td>
+                <td class="text-sm whitespace-nowrap">{{ roleLabel(u.role) }}</td>
+                <td>
+                  <div class="flex flex-wrap gap-1">
+                    @for (b of badges(u); track b.text) {
+                      <span class="badge whitespace-nowrap" [class]="tones[b.tone]">{{
+                        b.text
+                      }}</span>
+                    }
+                  </div>
+                </td>
+                <td class="text-sm whitespace-nowrap text-muted">
+                  {{ dateTime(u.lastSignInAt) || 'ще не входив' }}
+                </td>
+                <td class="text-right">
+                  <ui-menu [actions]="actions(u)" [label]="'Дії: ' + u.fullName" />
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </ui-table>
+      @if (page(); as p) {
+        <div
+          class="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3 text-sm"
+        >
+          <span class="text-muted">{{ pageLabel() }}</span>
+          <div class="flex gap-2">
+            <ui-button
+              size="sm"
+              variant="ghost"
+              icon="chevronLeft"
+              buttonClass="cursor-pointer"
+              [disabled]="!hasPrev() || users.isLoading()"
+              (click)="go(-1)"
+              >Назад</ui-button
+            >
+            <ui-button
+              size="sm"
+              variant="ghost"
+              iconEnd="chevronRight"
+              buttonClass="cursor-pointer"
+              [disabled]="!hasNext() || users.isLoading()"
+              (click)="go(1)"
+              >Далі</ui-button
+            >
+          </div>
+        </div>
+      }
+    </section>
+  }
+</div>

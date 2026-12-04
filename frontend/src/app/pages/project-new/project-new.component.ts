@@ -13,7 +13,13 @@ import { ProjectsApiService } from '../../shared/services/projects-api.service';
 import { VocabularyService } from '../../shared/services/vocabulary.service';
 import { WorkspaceService } from '../../shared/services/workspace.service';
 import { apiMessage, fieldErrorsOf, suggestKey } from '../../shared/utils/projects.utils';
-import { UiButtonComponent, UiButtonLinkDirective, UiToastService } from '@mr/ui';
+import {
+  UiButtonComponent,
+  UiButtonLinkDirective,
+  UiSelectComponent,
+  UiToastService,
+} from '@mr/ui';
+import { CompanyScopeService } from '../../shared/services/company-scope.service';
 
 /**
  * «Створити проєкт»: the name, the key of its issues (offered from the name), the template, the colour. What a
@@ -22,7 +28,7 @@ import { UiButtonComponent, UiButtonLinkDirective, UiToastService } from '@mr/ui
 @Component({
   selector: 'app-project-new',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, UiButtonComponent, UiButtonLinkDirective],
+  imports: [RouterLink, UiButtonComponent, UiButtonLinkDirective, UiSelectComponent],
   templateUrl: './project-new.component.html',
 })
 export class ProjectNewComponent {
@@ -30,6 +36,9 @@ export class ProjectNewComponent {
   private readonly api = inject(ProjectsApiService);
   private readonly router = inject(Router);
   private readonly workspace = inject(WorkspaceService);
+  /** The main administrator has no company: he says whose project it is (the one chosen on the pages first). */
+  protected readonly scope = inject(CompanyScopeService);
+  protected readonly company = linkedSignal(() => this.scope.selected() ?? '');
 
   /** ?template=support — from «Створити з шаблону». */
   readonly template = input<string>();
@@ -58,6 +67,10 @@ export class ProjectNewComponent {
   protected readonly error = signal('');
   protected readonly saving = signal(false);
 
+  constructor() {
+    void this.scope.load();
+  }
+
   protected typeName(value: string) {
     this.name.set(value);
     if (!this.keyTouched()) this.key.set(suggestKey(value));
@@ -71,17 +84,27 @@ export class ProjectNewComponent {
   protected async save(event: Event) {
     event.preventDefault();
     if (this.saving()) return;
+    if (this.scope.active() && !this.company()) {
+      this.errors.set({ company: 'Оберіть компанію, якій належить проєкт' });
+      return;
+    }
     this.saving.set(true);
     this.errors.set({});
     this.error.set('');
     try {
-      const project = await this.api.createProject({
-        name: this.name().trim(),
-        key: this.key().trim(),
-        template: this.chosen(),
-        description: this.description().trim(),
-        color: this.color(),
-      });
+      const companyId = this.scope.active() ? this.company() : null;
+      const project = await this.api.createProject(
+        {
+          name: this.name().trim(),
+          key: this.key().trim(),
+          template: this.chosen(),
+          description: this.description().trim(),
+          color: this.color(),
+        },
+        companyId,
+      );
+      // the board of the new project opens in its company
+      if (companyId) this.scope.select(companyId);
       await this.workspace.load(true);
       this.toast.success(`Проєкт «${project.name}» створено`);
       await this.router.navigate(['/p', project.key]);

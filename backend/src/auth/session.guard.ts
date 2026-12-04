@@ -1,11 +1,11 @@
 import {
   type CanActivate,
-  ConflictException,
   type ExecutionContext,
   ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -25,8 +25,10 @@ import { BillingGateService } from '../billing/billing-gate.service.js';
 import { OfferGateService } from '../billing/offer-gate.service.js';
 import { TERMS_REQUIRED, TERMS_REQUIRED_MESSAGE } from '../billing/terms.constants.js';
 import { isUnder, pathOf } from '../billing/utils/billing.utils.js';
-import { ADMIN_OPEN_PATHS, ADMIN_ROLE, READ_METHODS, SESSION_REFRESH_MINUTES } from './auth.constants.js';
+import { companyOfHeader } from '../common/utils/entity-scope.utils.js';
+import { ADMIN_ROLE, COMPANY_HEADER, READ_METHODS, SESSION_REFRESH_MINUTES } from './auth.constants.js';
 import { Account } from './entities/account.entity.js';
+import { LegalEntity } from './entities/legal-entity.entity.js';
 import { SessionService } from './session.service.js';
 import { sessionHolds } from './utils/session.utils.js';
 
@@ -34,7 +36,8 @@ import { sessionHolds } from './utils/session.utils.js';
  * Every route needs the session of this module, except the @Public ones. The account must still be active and
  * tied to the same legal entity as at the sign-in; the cookie is renewed while the user works. A support access of
  * the main administrator: his account of this module, the company of the access, reading only — except his
- * «Оплати модуля». Until the head of the company signs the public offer with KEP its people open only the offer
+ * «Оплати модуля». The main administrator signed in here has no company: he sees every one (a page of one company
+ * names it by the header X-Company-Id of the request). Until the head of the company signs the public offer with KEP its people open only the offer
  * (and their session). A company that pays this module itself and has not paid opens only the page «Оплата».
  */
 @Injectable()
@@ -43,6 +46,7 @@ export class SessionGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly sessions: SessionService,
     @InjectRepository(Account) private readonly accounts: Repository<Account>,
+    @InjectRepository(LegalEntity) private readonly entities: Repository<LegalEntity>,
     private readonly billing: BillingGateService,
     private readonly offers: OfferGateService,
   ) {}
@@ -63,10 +67,8 @@ export class SessionGuard implements CanActivate {
     if (support && !READ_METHODS.includes(req.method) && !vendorWrite) {
       throw new ForbiddenException('Сервісний доступ — лише перегляд');
     }
-    // the main administrator works in a company he chose; with no company in the module yet — only his own pages
-    if (account.role === ADMIN_ROLE && !claims.ent && !isUnder(path, ADMIN_OPEN_PATHS)) {
-      throw new ConflictException('У модулі ще немає жодної компанії');
-    }
+    // the main administrator (not a support access): every company; the request may name one of them
+    const legalEntityId = account.role === ADMIN_ROLE && !support ? await this.namedCompany(req) : claims.ent;
     // the offer before anything else of the company: its head signs it with KEP (the main administrator never)
     if (
       !this.reflector.getAllAndOverride<boolean>(ALLOW_PENDING_TERMS, targets) &&
@@ -91,14 +93,15 @@ export class SessionGuard implements CanActivate {
       email: account.email,
       fullName: account.fullName,
       role: account.role,
-      legalEntityId: claims.ent,
+      legalEntityId,
       support,
     };
     if (claims.iat && Date.now() / 1000 - claims.iat > SESSION_REFRESH_MINUTES * 60) {
       const subject = {
         id: account.id,
         role: account.role,
-        legalEntityId: claims.ent,
+        // the main administrator's own session never holds a company (an older one may — it is dropped)
+        legalEntityId: account.role === ADMIN_ROLE && !support ? null : claims.ent,
         sessionVersion: account.sessionVersion,
       };
       await this.sessions.issue(
@@ -112,5 +115,14 @@ export class SessionGuard implements CanActivate {
       await this.accounts.update(account.id, { lastSeenAt: new Date() });
     }
     return true;
+  }
+
+  /** The company the main administrator named for this request (X-Company-Id); none — every company. */
+  private async namedCompany(req: ProjectsRequest): Promise<string | null> {
+    const raw = req.headers[COMPANY_HEADER];
+    if (raw === undefined || raw === '') return null;
+    const id = companyOfHeader(raw);
+    if (!id || !(await this.entities.existsBy({ id }))) throw new NotFoundException('Компанію не знайдено');
+    return id;
   }
 }

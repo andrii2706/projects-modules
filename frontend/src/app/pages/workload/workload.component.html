@@ -1,426 +1,445 @@
-<div class="flex flex-col gap-5">
-  <div class="flex flex-wrap items-end gap-3">
-    <div class="min-w-0 flex-1">
-      <p class="text-[13px] text-muted">Робота / Завантаження</p>
-      <h1 class="text-2xl font-semibold">Графік Ганта: проєкти й люди</h1>
-    </div>
-    @if (canReport()) {
-      <ui-button (click)="report.set([])"> PDF по працівниках </ui-button>
-    }
-    <ui-button [disabled]="exporting() || !view()" (click)="exportXlsx()">
-      {{ exporting() ? 'Готуємо…' : 'Завантажити .xlsx' }}
-    </ui-button>
-  </div>
-
-  <div class="flex flex-wrap items-center gap-3">
-    <div class="segmented" role="radiogroup" aria-label="Масштаб">
-      @for (s of scales; track s.id) {
-        <button
-          type="button"
-          role="radio"
-          class="segmented-item"
-          [attr.aria-checked]="s.id === scale()"
-          (click)="setScale(s.id)"
-        >
-          {{ s.label }}
-        </button>
-      }
-    </div>
-    <div class="flex items-center gap-2">
-      <ui-date-input
-        class="w-36"
-        ariaLabel="Початок періоду"
-        [value]="from()"
-        (valueChange)="from.set($event)"
-      />
-      <span class="text-muted">–</span>
-      <ui-date-input
-        class="w-36"
-        ariaLabel="Кінець періоду"
-        [value]="to()"
-        (valueChange)="to.set($event)"
-      />
-    </div>
-    <ui-select
-      class="w-full sm:w-56"
-      ariaLabel="Проєкт"
-      [options]="projectItems()"
-      [value]="project()"
-      (picked)="project.set($event)"
+@if (scope.missing()) {
+  <!-- the main administrator: a page of one company — he chooses the company first -->
+  <div class="flex flex-col gap-4 pt-4">
+    <h1 class="text-[26px] font-semibold">Завантаження</h1>
+    <app-company-picker
+      inputId="page-company"
+      hint="Графік завантаження — люди й проєкти однієї компанії. Оберіть компанію."
     />
-    <ui-button [disabled]="todayLeft() === null" (click)="toToday()"> До сьогодні </ui-button>
   </div>
-
-  @if (loading()) {
-    <ui-page-loader label="Будуємо графік…" />
-  } @else if (data.error()) {
-    <div class="card px-6 py-10 text-center">
-      <p class="font-semibold">Графік не відкрито</p>
-      <p class="mt-1 text-sm text-muted">{{ errorText(data.error()) }}</p>
+} @else {
+  @if (scope.active()) {
+    <app-company-picker class="mb-4 block" inputId="page-company" />
+  }
+  <div class="flex flex-col gap-5">
+    <div class="flex flex-wrap items-end gap-3">
+      <div class="min-w-0 flex-1">
+        <p class="text-[13px] text-muted">Робота / Завантаження</p>
+        <h1 class="text-2xl font-semibold">Графік Ганта: проєкти й люди</h1>
+      </div>
+      @if (canReport()) {
+        <ui-button (click)="report.set([])"> PDF по працівниках </ui-button>
+      }
+      <ui-button [disabled]="exporting() || !view()" (click)="exportXlsx()">
+        {{ exporting() ? 'Готуємо…' : 'Завантажити .xlsx' }}
+      </ui-button>
     </div>
-  } @else if (view(); as v) {
-    <section
-      class="card overflow-hidden"
-      aria-labelledby="gantt-title"
-      [class.opacity-60]="data.isLoading()"
-    >
-      <h2 id="gantt-title" class="sr-only">Проєкти й задачі</h2>
-      @if (!v.projects.length) {
-        <p class="px-6 py-10 text-center text-sm text-muted">
-          Немає проєктів із задачами в цьому періоді.
-        </p>
-      } @else {
-        <div #scroller class="max-h-[70vh] overflow-auto" [class.select-none]="drag()">
-          <div class="relative" [style.width.px]="labelWidth + trackWidth()">
-            <!-- the axis -->
-            <div class="sticky top-0 z-20 flex border-b border-line bg-surface">
-              <div
-                class="sticky left-0 z-10 flex shrink-0 items-end border-r border-line bg-surface px-3 pb-1.5 text-xs text-muted"
-                [style.width.px]="labelWidth"
-              >
-                Проєкт · {{ words().types.epic.toLowerCase() }} ·
-                {{ words().types.story.toLowerCase() }} · {{ words().types.subtask.toLowerCase() }}
-              </div>
-              <div class="shrink-0" [style.width.px]="trackWidth()">
-                @if (groups().length) {
-                  <div class="flex border-b border-line text-xs font-semibold">
-                    @for (g of groups(); track $index) {
+
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="segmented" role="radiogroup" aria-label="Масштаб">
+        @for (s of scales; track s.id) {
+          <button
+            type="button"
+            role="radio"
+            class="segmented-item"
+            [attr.aria-checked]="s.id === scale()"
+            (click)="setScale(s.id)"
+          >
+            {{ s.label }}
+          </button>
+        }
+      </div>
+      <div class="flex items-center gap-2">
+        <ui-date-input
+          class="w-36"
+          ariaLabel="Початок періоду"
+          [value]="from()"
+          (valueChange)="from.set($event)"
+        />
+        <span class="text-muted">–</span>
+        <ui-date-input
+          class="w-36"
+          ariaLabel="Кінець періоду"
+          [value]="to()"
+          (valueChange)="to.set($event)"
+        />
+      </div>
+      <ui-select
+        class="w-full sm:w-56"
+        ariaLabel="Проєкт"
+        [options]="projectItems()"
+        [value]="project()"
+        (picked)="project.set($event)"
+      />
+      <ui-button [disabled]="todayLeft() === null" (click)="toToday()"> До сьогодні </ui-button>
+    </div>
+
+    @if (loading()) {
+      <ui-page-loader label="Будуємо графік…" />
+    } @else if (data.error()) {
+      <div class="card px-6 py-10 text-center">
+        <p class="font-semibold">Графік не відкрито</p>
+        <p class="mt-1 text-sm text-muted">{{ errorText(data.error()) }}</p>
+      </div>
+    } @else if (view(); as v) {
+      <section
+        class="card overflow-hidden"
+        aria-labelledby="gantt-title"
+        [class.opacity-60]="data.isLoading()"
+      >
+        <h2 id="gantt-title" class="sr-only">Проєкти й задачі</h2>
+        @if (!v.projects.length) {
+          <p class="px-6 py-10 text-center text-sm text-muted">
+            Немає проєктів із задачами в цьому періоді.
+          </p>
+        } @else {
+          <div #scroller class="max-h-[70vh] overflow-auto" [class.select-none]="drag()">
+            <div class="relative" [style.width.px]="labelWidth + trackWidth()">
+              <!-- the axis -->
+              <div class="sticky top-0 z-20 flex border-b border-line bg-surface">
+                <div
+                  class="sticky left-0 z-10 flex shrink-0 items-end border-r border-line bg-surface px-3 pb-1.5 text-xs text-muted"
+                  [style.width.px]="labelWidth"
+                >
+                  Проєкт · {{ words().types.epic.toLowerCase() }} ·
+                  {{ words().types.story.toLowerCase() }} ·
+                  {{ words().types.subtask.toLowerCase() }}
+                </div>
+                <div class="shrink-0" [style.width.px]="trackWidth()">
+                  @if (groups().length) {
+                    <div class="flex border-b border-line text-xs font-semibold">
+                      @for (g of groups(); track $index) {
+                        <div
+                          class="truncate border-r border-line px-2 py-1"
+                          [style.width.px]="g.width"
+                        >
+                          {{ g.label }}
+                        </div>
+                      }
+                    </div>
+                  }
+                  <div class="flex text-[11px] text-muted">
+                    @for (c of columns(); track c.start) {
                       <div
-                        class="truncate border-r border-line px-2 py-1"
-                        [style.width.px]="g.width"
+                        class="truncate border-r border-line px-1 py-1 text-center"
+                        [class.bg-sunken]="c.weekend"
+                        [style.width.px]="c.days * dayPx()"
                       >
-                        {{ g.label }}
+                        {{ c.label }}
                       </div>
                     }
                   </div>
-                }
-                <div class="flex text-[11px] text-muted">
-                  @for (c of columns(); track c.start) {
-                    <div
-                      class="truncate border-r border-line px-1 py-1 text-center"
-                      [class.bg-sunken]="c.weekend"
-                      [style.width.px]="c.days * dayPx()"
-                    >
-                      {{ c.label }}
-                    </div>
-                  }
                 </div>
               </div>
-            </div>
 
-            <!-- the rows -->
-            <ul role="tree" aria-label="Проєкти й задачі на графіку">
-              @for (row of rows(); track row.key) {
-                @let bar = barOf(row);
-                <li
-                  role="treeitem"
-                  class="flex border-b border-line last:border-b-0"
-                  [class.bg-sunken/60]="row.kind === 'project'"
-                  [attr.aria-level]="row.depth + 1"
-                  [attr.aria-expanded]="row.hasChildren ? !collapsed().has(row.key) : null"
-                >
-                  <div
-                    class="sticky left-0 z-10 flex h-9 shrink-0 items-center gap-1.5 border-r border-line bg-inherit pr-2 text-sm"
-                    [style.width.px]="labelWidth"
-                    [style.padding-left.px]="8 + row.depth * 16"
-                    [class.bg-surface]="row.kind === 'issue'"
+              <!-- the rows -->
+              <ul role="tree" aria-label="Проєкти й задачі на графіку">
+                @for (row of rows(); track row.key) {
+                  @let bar = barOf(row);
+                  <li
+                    role="treeitem"
+                    class="flex border-b border-line last:border-b-0"
+                    [class.bg-sunken/60]="row.kind === 'project'"
+                    [attr.aria-level]="row.depth + 1"
+                    [attr.aria-expanded]="row.hasChildren ? !collapsed().has(row.key) : null"
                   >
-                    @if (row.hasChildren) {
-                      <ui-icon-button
-                        class="shrink-0"
-                        type="button"
-                        [label]="(collapsed().has(row.key) ? 'Розгорнути ' : 'Згорнути ') + row.key"
-                        (click)="toggle(row.key)"
-                        buttonClass="size-6"
-                      >
-                        {{ collapsed().has(row.key) ? '▸' : '▾' }}
-                      </ui-icon-button>
-                    } @else {
-                      <span class="size-5 shrink-0"></span>
-                    }
-                    @if (row.kind === 'project') {
-                      <span
-                        class="size-4 shrink-0 rounded-[5px]"
-                        [style.background]="row.project.color"
-                      ></span>
-                      <a
-                        [routerLink]="['/p', row.project.key]"
-                        class="min-w-0 cursor-pointer truncate font-semibold text-ink no-underline hover:underline"
-                        >{{ row.project.name }}</a
-                      >
-                      @if (row.project.lead) {
-                        <ui-avatar
-                          class="ml-auto shrink-0"
-                          [name]="row.project.lead.fullName"
-                          [size]="20"
-                        />
-                      }
-                      <span class="shrink-0 text-xs text-muted" [class.ml-auto]="!row.project.lead"
-                        >{{ row.project.progress }}%</span
-                      >
-                    } @else {
-                      <app-type-icon class="shrink-0" [type]="row.issue.type" />
-                      <a
-                        [routerLink]="['/i', row.issue.key]"
-                        class="shrink-0 cursor-pointer text-xs text-muted no-underline hover:underline"
-                        >{{ row.issue.key }}</a
-                      >
-                      <span class="min-w-0 flex-1 truncate" [title]="row.issue.title">{{
-                        row.issue.title
-                      }}</span>
-                      @if (row.issue.time.estimate) {
-                        <span class="shrink-0 text-[11px] text-muted">
-                          {{ hoursText(row.issue.time.spent) }} /
-                          {{ hoursText(row.issue.time.estimate) }}
-                        </span>
-                      }
-                      @if (row.issue.assignee) {
-                        <ui-avatar
+                    <div
+                      class="sticky left-0 z-10 flex h-9 shrink-0 items-center gap-1.5 border-r border-line bg-inherit pr-2 text-sm"
+                      [style.width.px]="labelWidth"
+                      [style.padding-left.px]="8 + row.depth * 16"
+                      [class.bg-surface]="row.kind === 'issue'"
+                    >
+                      @if (row.hasChildren) {
+                        <ui-icon-button
                           class="shrink-0"
-                          [name]="row.issue.assignee.fullName"
-                          [size]="20"
-                        />
+                          type="button"
+                          [label]="
+                            (collapsed().has(row.key) ? 'Розгорнути ' : 'Згорнути ') + row.key
+                          "
+                          (click)="toggle(row.key)"
+                          buttonClass="size-6"
+                        >
+                          {{ collapsed().has(row.key) ? '▸' : '▾' }}
+                        </ui-icon-button>
+                      } @else {
+                        <span class="size-5 shrink-0"></span>
                       }
-                    }
-                  </div>
-                  <div class="relative h-9 shrink-0" [style.width.px]="trackWidth()">
-                    @if (todayLeft() !== null) {
-                      <span
-                        class="absolute inset-y-0 w-px bg-danger/60"
-                        [style.left.px]="todayLeft()"
-                        aria-hidden="true"
-                      ></span>
-                    }
-                    @if (bar) {
                       @if (row.kind === 'project') {
                         <span
-                          class="absolute top-3 h-3 rounded-full opacity-30"
-                          [style.left.px]="bar.left"
-                          [style.width.px]="bar.width"
+                          class="size-4 shrink-0 rounded-[5px]"
                           [style.background]="row.project.color"
-                          aria-hidden="true"
                         ></span>
-                      } @else {
-                        <div
-                          role="button"
-                          tabindex="0"
-                          class="group absolute top-1.5 h-6 overflow-hidden rounded-md border text-[11px] leading-[22px] outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand-600"
-                          [class.cursor-grab]="row.project.canEdit"
-                          [class.cursor-pointer]="!row.project.canEdit"
-                          [class.opacity-55]="!row.issue.startSet || !row.issue.endSet"
-                          [class.gantt-overdue]="row.issue.overdue"
-                          [class.rounded-l-none]="bar.clippedStart"
-                          [class.rounded-r-none]="bar.clippedEnd"
-                          [style.left.px]="bar.left"
-                          [style.width.px]="bar.width"
-                          [style.border-color]="row.project.color"
-                          [style.background]="row.project.color + '33'"
-                          [attr.aria-label]="barLabel(row.project, row.issue)"
-                          (pointerdown)="dragStart($event, row.project, row.issue, 'move')"
-                          (keydown)="nudge($event, row.project, row.issue)"
+                        <a
+                          [routerLink]="['/p', row.project.key]"
+                          class="min-w-0 cursor-pointer truncate font-semibold text-ink no-underline hover:underline"
+                          >{{ row.project.name }}</a
                         >
-                          <span
-                            class="absolute inset-y-0 left-0"
-                            [style.width.%]="row.issue.progress"
-                            [style.background]="row.project.color + '88'"
-                          ></span>
-                          @if (bar.width > 60) {
-                            <span class="relative truncate px-1.5 text-ink"
-                              >{{ row.issue.progress }}%</span
-                            >
-                          }
-                          @if (row.project.canEdit && !bar.clippedEnd) {
-                            <span
-                              class="absolute inset-y-0 right-0 w-2 cursor-ew-resize bg-ink/10 opacity-0 group-hover:opacity-100"
-                              aria-hidden="true"
-                              (pointerdown)="dragStart($event, row.project, row.issue, 'end')"
-                            ></span>
-                          }
-                        </div>
-                      }
-                    }
-                    @if (row.kind === 'project' && deadlineLeft(row.project) !== null) {
-                      <span
-                        class="absolute top-2 -ml-[7px] text-sm leading-none"
-                        [class.text-danger]="row.project.overdue"
-                        [style.left.px]="deadlineLeft(row.project)"
-                        [title]="
-                          'Дедлайн ' +
-                          dateTimeText(row.project.deadlineDate, row.project.deadlineTime)
-                        "
-                        >◆</span
-                      >
-                    }
-                  </div>
-                </li>
-              }
-            </ul>
-          </div>
-        </div>
-      }
-      <div
-        class="flex flex-wrap items-center gap-4 border-t border-line px-4 py-2.5 text-xs text-muted"
-      >
-        <span class="flex items-center gap-1.5"
-          ><span class="h-2.5 w-6 rounded bg-brand-600/60"></span> зроблено</span
-        >
-        <span class="flex items-center gap-1.5"
-          ><span class="h-2.5 w-6 rounded bg-brand-600/20 opacity-55"></span> дати не задані</span
-        >
-        <span class="flex items-center gap-1.5"
-          ><span class="gantt-overdue h-2.5 w-6 rounded border border-danger"></span>
-          прострочено</span
-        >
-        <span>◆ дедлайн проєкту</span>
-        <span class="flex items-center gap-1.5"
-          ><span class="h-3 w-px bg-danger/60"></span> сьогодні</span
-        >
-      </div>
-    </section>
-
-    @if (undated().length) {
-      <section class="card px-4 py-3" aria-labelledby="undated-title">
-        <h2 id="undated-title" class="text-sm font-semibold">Без дат · {{ undated().length }}</h2>
-        <p class="text-xs text-muted">
-          Немає ні терміну задачі, ні дедлайну проєкту — задайте термін, щоб задача з’явилась на
-          графіку.
-        </p>
-        <ul class="mt-2 flex flex-col gap-1">
-          @for (u of undated(); track u.i.key) {
-            <li class="flex items-center gap-2 text-sm">
-              <app-type-icon [type]="u.i.type" />
-              <a
-                [routerLink]="['/i', u.i.key]"
-                class="cursor-pointer text-xs text-muted no-underline hover:underline"
-                >{{ u.i.key }}</a
-              >
-              <span class="min-w-0 truncate">{{ u.i.title }}</span>
-            </li>
-          }
-        </ul>
-      </section>
-    }
-
-    <section class="card overflow-hidden" aria-labelledby="people-title">
-      <div class="flex flex-wrap items-baseline gap-x-3 px-4 pt-3 pb-2">
-        <h2 id="people-title" class="text-base font-semibold">Завантаження людей</h2>
-        <p class="text-xs text-muted">
-          залишок оцінки в годинах, розкладений по робочих днях між початком і терміном задачі
-        </p>
-      </div>
-      @if (!v.people.length) {
-        <p class="px-4 pb-4 text-sm text-muted">Немає виконавців із задачами в цьому періоді.</p>
-      } @else {
-        <div class="overflow-x-auto">
-          <table class="w-max min-w-full border-collapse text-xs">
-            <thead>
-              <tr class="text-muted">
-                <th
-                  scope="col"
-                  class="sticky left-0 z-10 bg-surface px-3 py-1.5 text-left font-normal"
-                  [style.min-width.px]="labelWidth"
-                >
-                  Людина · норма
-                </th>
-                @for (c of columns(); track c.start) {
-                  <th
-                    scope="col"
-                    class="px-1 py-1.5 text-center font-normal"
-                    [style.min-width.px]="56"
-                  >
-                    {{ c.label }}
-                  </th>
-                }
-              </tr>
-            </thead>
-            <tbody>
-              @for (p of v.people; track p.id) {
-                <tr class="border-t border-line">
-                  <th
-                    scope="row"
-                    class="sticky left-0 z-10 bg-surface px-3 py-1.5 text-left font-normal"
-                  >
-                    <div class="flex items-center gap-2">
-                      <ui-avatar [name]="p.fullName" [size]="22" />
-                      <span class="min-w-0 flex-1 truncate text-sm">{{ p.fullName }}</span>
-                      @if (canNorm(p)) {
-                        <label class="flex items-center gap-1 text-muted">
-                          <span class="sr-only">Норма {{ p.fullName }}, годин на тиждень</span>
-                          <input
-                            type="number"
-                            min="0"
-                            max="80"
-                            class="h-7 w-14 rounded-md border border-[var(--ui-field-border)] bg-surface px-1.5 text-right text-xs text-ink"
-                            [value]="p.weekHours"
-                            (change)="setNorm(p, $any($event.target).value)"
+                        @if (row.project.lead) {
+                          <ui-avatar
+                            class="ml-auto shrink-0"
+                            [name]="row.project.lead.fullName"
+                            [size]="20"
                           />
-                          год/тиж.
-                        </label>
-                      } @else {
-                        <span class="text-muted">{{ p.weekHours }} год/тиж.</span>
-                      }
-                      @if (canReport()) {
-                        <ui-button
-                          variant="link"
-                          [label]="'PDF-дашборд: ' + p.fullName"
-                          (click)="report.set([p.id])"
-                          buttonClass="text-[11px] font-semibold"
+                        }
+                        <span
+                          class="shrink-0 text-xs text-muted"
+                          [class.ml-auto]="!row.project.lead"
+                          >{{ row.project.progress }}%</span
                         >
-                          PDF
-                        </ui-button>
+                      } @else {
+                        <app-type-icon class="shrink-0" [type]="row.issue.type" />
+                        <a
+                          [routerLink]="['/i', row.issue.key]"
+                          class="shrink-0 cursor-pointer text-xs text-muted no-underline hover:underline"
+                          >{{ row.issue.key }}</a
+                        >
+                        <span class="min-w-0 flex-1 truncate" [title]="row.issue.title">{{
+                          row.issue.title
+                        }}</span>
+                        @if (row.issue.time.estimate) {
+                          <span class="shrink-0 text-[11px] text-muted">
+                            {{ hoursText(row.issue.time.spent) }} /
+                            {{ hoursText(row.issue.time.estimate) }}
+                          </span>
+                        }
+                        @if (row.issue.assignee) {
+                          <ui-avatar
+                            class="shrink-0"
+                            [name]="row.issue.assignee.fullName"
+                            [size]="20"
+                          />
+                        }
                       }
                     </div>
-                  </th>
-                  @for (c of columns(); track c.start; let i = $index) {
-                    @let load = cell(p, i);
-                    <td class="px-0.5 py-1 text-center">
-                      <span
-                        class="block rounded px-1 py-1 tabular-nums"
-                        [class.load-low]="load.level === 'low'"
-                        [class.load-ok]="load.level === 'ok'"
-                        [class.load-over]="load.level === 'over'"
-                        [class.text-muted]="load.level === 'none'"
-                        [title]="
-                          'Заплановано ' +
-                          hoursText(load.planned) +
-                          ' год з ' +
-                          hoursText(load.norm) +
-                          ', записано ' +
-                          hoursText(load.logged) +
-                          ' год'
-                        "
-                      >
-                        {{
-                          load.level === 'none'
-                            ? '—'
-                            : hoursText(load.planned) + '/' + hoursText(load.norm)
-                        }}
-                      </span>
-                    </td>
-                  }
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+                    <div class="relative h-9 shrink-0" [style.width.px]="trackWidth()">
+                      @if (todayLeft() !== null) {
+                        <span
+                          class="absolute inset-y-0 w-px bg-danger/60"
+                          [style.left.px]="todayLeft()"
+                          aria-hidden="true"
+                        ></span>
+                      }
+                      @if (bar) {
+                        @if (row.kind === 'project') {
+                          <span
+                            class="absolute top-3 h-3 rounded-full opacity-30"
+                            [style.left.px]="bar.left"
+                            [style.width.px]="bar.width"
+                            [style.background]="row.project.color"
+                            aria-hidden="true"
+                          ></span>
+                        } @else {
+                          <div
+                            role="button"
+                            tabindex="0"
+                            class="group absolute top-1.5 h-6 overflow-hidden rounded-md border text-[11px] leading-[22px] outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand-600"
+                            [class.cursor-grab]="row.project.canEdit"
+                            [class.cursor-pointer]="!row.project.canEdit"
+                            [class.opacity-55]="!row.issue.startSet || !row.issue.endSet"
+                            [class.gantt-overdue]="row.issue.overdue"
+                            [class.rounded-l-none]="bar.clippedStart"
+                            [class.rounded-r-none]="bar.clippedEnd"
+                            [style.left.px]="bar.left"
+                            [style.width.px]="bar.width"
+                            [style.border-color]="row.project.color"
+                            [style.background]="row.project.color + '33'"
+                            [attr.aria-label]="barLabel(row.project, row.issue)"
+                            (pointerdown)="dragStart($event, row.project, row.issue, 'move')"
+                            (keydown)="nudge($event, row.project, row.issue)"
+                          >
+                            <span
+                              class="absolute inset-y-0 left-0"
+                              [style.width.%]="row.issue.progress"
+                              [style.background]="row.project.color + '88'"
+                            ></span>
+                            @if (bar.width > 60) {
+                              <span class="relative truncate px-1.5 text-ink"
+                                >{{ row.issue.progress }}%</span
+                              >
+                            }
+                            @if (row.project.canEdit && !bar.clippedEnd) {
+                              <span
+                                class="absolute inset-y-0 right-0 w-2 cursor-ew-resize bg-ink/10 opacity-0 group-hover:opacity-100"
+                                aria-hidden="true"
+                                (pointerdown)="dragStart($event, row.project, row.issue, 'end')"
+                              ></span>
+                            }
+                          </div>
+                        }
+                      }
+                      @if (row.kind === 'project' && deadlineLeft(row.project) !== null) {
+                        <span
+                          class="absolute top-2 -ml-[7px] text-sm leading-none"
+                          [class.text-danger]="row.project.overdue"
+                          [style.left.px]="deadlineLeft(row.project)"
+                          [title]="
+                            'Дедлайн ' +
+                            dateTimeText(row.project.deadlineDate, row.project.deadlineTime)
+                          "
+                          >◆</span
+                        >
+                      }
+                    </div>
+                  </li>
+                }
+              </ul>
+            </div>
+          </div>
+        }
         <div
           class="flex flex-wrap items-center gap-4 border-t border-line px-4 py-2.5 text-xs text-muted"
         >
           <span class="flex items-center gap-1.5"
-            ><span class="load-low h-3 w-6 rounded"></span> до 80%</span
+            ><span class="h-2.5 w-6 rounded bg-brand-600/60"></span> зроблено</span
           >
           <span class="flex items-center gap-1.5"
-            ><span class="load-ok h-3 w-6 rounded"></span> 80–100%</span
+            ><span class="h-2.5 w-6 rounded bg-brand-600/20 opacity-55"></span> дати не задані</span
           >
           <span class="flex items-center gap-1.5"
-            ><span class="load-over h-3 w-6 rounded"></span> понад 100%</span
+            ><span class="gantt-overdue h-2.5 w-6 rounded border border-danger"></span>
+            прострочено</span
+          >
+          <span>◆ дедлайн проєкту</span>
+          <span class="flex items-center gap-1.5"
+            ><span class="h-3 w-px bg-danger/60"></span> сьогодні</span
           >
         </div>
-      }
-    </section>
-  }
-</div>
+      </section>
 
-@if (report(); as preset) {
-  <app-people-report [preset]="preset" (closed)="report.set(null)" />
+      @if (undated().length) {
+        <section class="card px-4 py-3" aria-labelledby="undated-title">
+          <h2 id="undated-title" class="text-sm font-semibold">Без дат · {{ undated().length }}</h2>
+          <p class="text-xs text-muted">
+            Немає ні терміну задачі, ні дедлайну проєкту — задайте термін, щоб задача з’явилась на
+            графіку.
+          </p>
+          <ul class="mt-2 flex flex-col gap-1">
+            @for (u of undated(); track u.i.key) {
+              <li class="flex items-center gap-2 text-sm">
+                <app-type-icon [type]="u.i.type" />
+                <a
+                  [routerLink]="['/i', u.i.key]"
+                  class="cursor-pointer text-xs text-muted no-underline hover:underline"
+                  >{{ u.i.key }}</a
+                >
+                <span class="min-w-0 truncate">{{ u.i.title }}</span>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      <section class="card overflow-hidden" aria-labelledby="people-title">
+        <div class="flex flex-wrap items-baseline gap-x-3 px-4 pt-3 pb-2">
+          <h2 id="people-title" class="text-base font-semibold">Завантаження людей</h2>
+          <p class="text-xs text-muted">
+            залишок оцінки в годинах, розкладений по робочих днях між початком і терміном задачі
+          </p>
+        </div>
+        @if (!v.people.length) {
+          <p class="px-4 pb-4 text-sm text-muted">Немає виконавців із задачами в цьому періоді.</p>
+        } @else {
+          <div class="overflow-x-auto">
+            <table class="w-max min-w-full border-collapse text-xs">
+              <thead>
+                <tr class="text-muted">
+                  <th
+                    scope="col"
+                    class="sticky left-0 z-10 bg-surface px-3 py-1.5 text-left font-normal"
+                    [style.min-width.px]="labelWidth"
+                  >
+                    Людина · норма
+                  </th>
+                  @for (c of columns(); track c.start) {
+                    <th
+                      scope="col"
+                      class="px-1 py-1.5 text-center font-normal"
+                      [style.min-width.px]="56"
+                    >
+                      {{ c.label }}
+                    </th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of v.people; track p.id) {
+                  <tr class="border-t border-line">
+                    <th
+                      scope="row"
+                      class="sticky left-0 z-10 bg-surface px-3 py-1.5 text-left font-normal"
+                    >
+                      <div class="flex items-center gap-2">
+                        <ui-avatar [name]="p.fullName" [size]="22" />
+                        <span class="min-w-0 flex-1 truncate text-sm">{{ p.fullName }}</span>
+                        @if (canNorm(p)) {
+                          <label class="flex items-center gap-1 text-muted">
+                            <span class="sr-only">Норма {{ p.fullName }}, годин на тиждень</span>
+                            <input
+                              type="number"
+                              min="0"
+                              max="80"
+                              class="h-7 w-14 rounded-md border border-[var(--ui-field-border)] bg-surface px-1.5 text-right text-xs text-ink"
+                              [value]="p.weekHours"
+                              (change)="setNorm(p, $any($event.target).value)"
+                            />
+                            год/тиж.
+                          </label>
+                        } @else {
+                          <span class="text-muted">{{ p.weekHours }} год/тиж.</span>
+                        }
+                        @if (canReport()) {
+                          <ui-button
+                            variant="link"
+                            [label]="'PDF-дашборд: ' + p.fullName"
+                            (click)="report.set([p.id])"
+                            buttonClass="text-[11px] font-semibold"
+                          >
+                            PDF
+                          </ui-button>
+                        }
+                      </div>
+                    </th>
+                    @for (c of columns(); track c.start; let i = $index) {
+                      @let load = cell(p, i);
+                      <td class="px-0.5 py-1 text-center">
+                        <span
+                          class="block rounded px-1 py-1 tabular-nums"
+                          [class.load-low]="load.level === 'low'"
+                          [class.load-ok]="load.level === 'ok'"
+                          [class.load-over]="load.level === 'over'"
+                          [class.text-muted]="load.level === 'none'"
+                          [title]="
+                            'Заплановано ' +
+                            hoursText(load.planned) +
+                            ' год з ' +
+                            hoursText(load.norm) +
+                            ', записано ' +
+                            hoursText(load.logged) +
+                            ' год'
+                          "
+                        >
+                          {{
+                            load.level === 'none'
+                              ? '—'
+                              : hoursText(load.planned) + '/' + hoursText(load.norm)
+                          }}
+                        </span>
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <div
+            class="flex flex-wrap items-center gap-4 border-t border-line px-4 py-2.5 text-xs text-muted"
+          >
+            <span class="flex items-center gap-1.5"
+              ><span class="load-low h-3 w-6 rounded"></span> до 80%</span
+            >
+            <span class="flex items-center gap-1.5"
+              ><span class="load-ok h-3 w-6 rounded"></span> 80–100%</span
+            >
+            <span class="flex items-center gap-1.5"
+              ><span class="load-over h-3 w-6 rounded"></span> понад 100%</span
+            >
+          </div>
+        }
+      </section>
+    }
+  </div>
+
+  @if (report(); as preset) {
+    <app-people-report [preset]="preset" (closed)="report.set(null)" />
+  }
 }

@@ -24,6 +24,12 @@ export interface PersonItem extends PersonRef {
 }
 
 /** GET /api/projects */
+/** A company as a list names it. */
+export interface CompanyRef {
+  id: string;
+  name: string;
+}
+
 export interface ProjectListItem {
   id: string;
   key: string;
@@ -45,6 +51,8 @@ export interface ProjectListItem {
   deadlineTime: string | null;
   /** Finished, 0–100: by the hours when estimated, otherwise by the issues. */
   progress: number;
+  /** Whose project it is — for the main administrator (he sees every company); null for the others. */
+  company?: CompanyRef | null;
 }
 
 export interface BoardColumnView {

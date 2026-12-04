@@ -44,6 +44,14 @@ export interface ProjectListItem {
   deadlineTime: string | null;
   /** Finished, 0–100: by the hours when estimated, otherwise by the issues. */
   progress: number;
+  /** Whose project it is — for the main administrator (he sees every company); null for the people of a company. */
+  company: CompanyRef | null;
+}
+
+/** A company as a list names it. */
+export interface CompanyRef {
+  id: string;
+  name: string;
 }
 
 export interface BoardColumnView {

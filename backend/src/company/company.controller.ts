@@ -6,6 +6,7 @@ import { canManageAccess } from '../access/utils/access.utils.js';
 import { AuditService } from '../audit/audit.service.js';
 import { LegalEntity } from '../auth/entities/legal-entity.entity.js';
 import { CurrentUser } from '../common/decorators/auth.decorators.js';
+import { requireEntity } from '../common/utils/entity-scope.utils.js';
 import { DEFAULT_INDUSTRY, isIndustry } from '../projects/industry.constants.js';
 import type { ProjectsUser } from '../shared/interfaces/auth.interface.js';
 import type { CompanyView } from '../shared/interfaces/project.interface.js';
@@ -38,8 +39,9 @@ export class CompanyController {
     return this.view({ ...entity, industry: dto.industry });
   }
 
+  /** The company of the user; the main administrator names it (otherwise 409 «Оберіть компанію»). */
   private async entity(user: ProjectsUser): Promise<LegalEntity> {
-    const entity = user.legalEntityId ? await this.entities.findOneBy({ id: user.legalEntityId }) : null;
+    const entity = await this.entities.findOneBy({ id: requireEntity(user) });
     if (!entity) throw new NotFoundException('Компанію не знайдено');
     return entity;
   }

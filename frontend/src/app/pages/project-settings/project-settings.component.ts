@@ -82,7 +82,11 @@ export class ProjectSettingsComponent {
     params: () => ({ key: this.key() }),
     loader: ({ params }) => this.api.project(params.key),
   });
-  protected readonly people = resource({ loader: () => this.api.people() });
+  /** The colleagues of the company of the project (the main administrator — of that company too). */
+  protected readonly people = resource({
+    params: () => ({ key: this.key() }),
+    loader: ({ params }) => this.api.people(params.key),
+  });
 
   protected readonly name = linkedSignal(() => loaded(this.project)?.name ?? '');
   protected readonly description = linkedSignal(() => loaded(this.project)?.description ?? '');

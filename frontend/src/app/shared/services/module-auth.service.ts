@@ -2,18 +2,17 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type {
-  LoginChallenge,
   SessionUser,
   TwoFactorEnabled,
   TwoFactorSetup,
 } from '../../../platform/contracts/session';
 import { AUTH_API } from '../constants/projects.constants';
 import type {
-  AdminCompany,
   AuthOptions,
   InvitationInfo,
   SignupAnswer,
   SignupForm,
+  ModuleLoginChallenge,
 } from '../interfaces/auth.interface';
 
 /**
@@ -32,8 +31,13 @@ export class ModuleAuthService {
     return firstValueFrom(this.http.get<AuthOptions>(AUTH_API.options));
   }
 
-  login(email: string, password: string): Promise<SessionUser | LoginChallenge> {
+  login(email: string, password: string): Promise<SessionUser | ModuleLoginChallenge> {
     return this.post(AUTH_API.login, { email: email.trim(), password });
+  }
+
+  /** The temporary password of the main administrator replaced by the person's own (the first sign-in). */
+  loginPassword(ticket: string, newPassword: string): Promise<ModuleLoginChallenge> {
+    return this.post(AUTH_API.loginPassword, { ticket, newPassword });
   }
 
   loginCode(ticket: string, code: string): Promise<SessionUser> {
@@ -80,15 +84,5 @@ export class ModuleAuthService {
 
   acceptInvitation(token: string, fullName: string, password: string): Promise<{ email: string }> {
     return this.post(AUTH_API.acceptInvitation, { token, fullName: fullName.trim(), password });
-  }
-
-  /** The main administrator signed in here: every company of the module… */
-  companies(): Promise<AdminCompany[]> {
-    return firstValueFrom(this.http.get<AdminCompany[]>(AUTH_API.companies));
-  }
-
-  /** …and a move to one of them (a new session). */
-  switchCompany(legalEntityId: string): Promise<SessionUser> {
-    return this.post(AUTH_API.company, { legalEntityId });
   }
 }

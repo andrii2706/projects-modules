@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TypeIconComponent } from '../../shared/components/type-icon/type-icon.component';
+import { CompanyPickerComponent } from '../../shared/components/company-picker/company-picker.component';
+import { CompanyScopeService } from '../../shared/services/company-scope.service';
 import { CATEGORY_CHIPS } from '../../shared/constants/projects.constants';
 import type { ProjectListItem, ProjectType } from '../../shared/interfaces/project.interface';
 import { ProjectsApiService } from '../../shared/services/projects-api.service';
@@ -17,6 +19,7 @@ import { SessionService } from '../../shared/services/session.service';
 import { VocabularyService } from '../../shared/services/vocabulary.service';
 import { WorkspaceService } from '../../shared/services/workspace.service';
 import { canManageAccess } from '../../shared/utils/access.utils';
+import { isMainAdmin } from '../../shared/utils/admin.utils';
 import {
   apiMessage,
   dueState,
@@ -50,6 +53,7 @@ import {
     UiAvatarComponent,
     UiButtonLinkDirective,
     UiChipComponent,
+    CompanyPickerComponent,
   ],
   templateUrl: './home.component.html',
 })
@@ -67,7 +71,10 @@ export class HomeComponent {
   protected readonly eventText = (e: Parameters<typeof eventText>[0]) => eventText(e, this.words());
   /** A head has not said yet how the company works — the hint to choose it (the words follow). */
   protected readonly askIndustry = computed(
-    () => !this.vocabulary.chosen() && canManageAccess(this.session.user()),
+    () =>
+      !this.vocabulary.chosen() &&
+      canManageAccess(this.session.user()) &&
+      !isMainAdmin(this.session.user()),
   );
   protected readonly plural = plural;
   protected readonly relativeTime = relativeTime;
@@ -75,8 +82,16 @@ export class HomeComponent {
   protected readonly today = todayIso();
   protected readonly dueState = dueState;
 
-  protected readonly home = resource({ loader: () => this.api.home() });
-  protected readonly all = resource({ loader: () => this.api.projects() });
+  /** The main administrator: every company, or the one he chose (the requests name it). */
+  protected readonly scope = inject(CompanyScopeService);
+  protected readonly home = resource({
+    params: () => ({ company: this.scope.selected() }),
+    loader: () => this.api.home(),
+  });
+  protected readonly all = resource({
+    params: () => ({ company: this.scope.selected() }),
+    loader: () => this.api.projects(),
+  });
 
   protected readonly search = signal('');
   protected readonly type = signal<ProjectType | 'all'>('all');

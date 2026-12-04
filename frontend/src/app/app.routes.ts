@@ -1,6 +1,7 @@
 import type { Routes } from '@angular/router';
 import { sessionGuard } from './shared/guards/session.guard';
 import { termsGuard } from './shared/guards/terms.guard';
+import { adminGuard } from './shared/guards/admin.guard';
 
 const T = 'Керування проєктами';
 
@@ -116,6 +117,38 @@ export const routes: Routes = [
           import('./pages/vendor-billing/vendor-billing.component').then(
             (m) => m.VendorBillingComponent,
           ),
+      },
+      // the main administrator (as in «Військовий облік»): every company, every account, the journal
+      {
+        path: 'admin',
+        canActivate: [adminGuard],
+        children: [
+          { path: '', pathMatch: 'full', redirectTo: 'companies' },
+          {
+            path: 'companies',
+            title: `Компанії · ${T}`,
+            loadComponent: () =>
+              import('./pages/admin/companies/admin-companies.component').then(
+                (m) => m.AdminCompaniesComponent,
+              ),
+          },
+          {
+            path: 'users',
+            title: `Користувачі · ${T}`,
+            loadComponent: () =>
+              import('./pages/admin/users/admin-users.component').then(
+                (m) => m.AdminUsersComponent,
+              ),
+          },
+          {
+            path: 'activity',
+            title: `Журнал · ${T}`,
+            loadComponent: () =>
+              import('./pages/admin/activity/admin-activity.component').then(
+                (m) => m.AdminActivityComponent,
+              ),
+          },
+        ],
       },
       {
         path: 'new',

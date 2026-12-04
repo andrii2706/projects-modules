@@ -1,0 +1,82 @@
+<div class="mx-auto flex max-w-[1240px] flex-col gap-5 pt-4">
+  <div>
+    <p class="mb-1 text-[13px] text-muted">Адміністрування</p>
+    <h1 class="ui-title text-[26px]">Журнал</h1>
+    <p class="mt-1 max-w-[72ch] text-[15px] text-muted">
+      Останні дії в модулі: хто, що й з яким записом. Журнал зберігає лише назви змінених полів — не
+      їхні значення.
+    </p>
+  </div>
+
+  @if (loading()) {
+    <ui-page-loader label="Відкриваємо журнал…" />
+  } @else if (entries.error() && !rows().length) {
+    <div class="card p-5" role="alert">
+      <p class="text-sm">Не вдалося завантажити журнал.</p>
+      <ui-button class="mt-3" buttonClass="cursor-pointer" (click)="entries.reload()">
+        Спробувати ще раз
+      </ui-button>
+    </div>
+  } @else {
+    <section class="card overflow-hidden" aria-label="Записи журналу">
+      <div class="flex flex-wrap items-center justify-between gap-3 p-4 pb-3">
+        <ui-select
+          class="w-full sm:w-80"
+          size="sm"
+          ariaLabel="Компанія"
+          placeholder="Увесь модуль"
+          [clearable]="true"
+          [options]="scope.options()"
+          [value]="company()"
+          [searchable]="scope.options().length > 7"
+          (valueChange)="company.set($any($event) ?? '')"
+        />
+        <span class="text-sm text-muted">Останні {{ rows().length }} записів</span>
+      </div>
+      <ui-table
+        [loading]="entries.isLoading()"
+        [skeletonRows]="8"
+        [empty]="!rows().length"
+        emptyIcon="clock"
+        emptyTitle="Записів ще немає"
+        [scrollable]="true"
+        label="Журнал модуля"
+      >
+        <table class="table-base min-w-[860px]">
+          <thead>
+            <tr>
+              <th title="Час дії (Київ)">Час</th>
+              <th title="Компанія, у якій відбулася дія">Компанія</th>
+              <th title="Хто виконав дію">Хто</th>
+              <th title="Що зроблено">Дія</th>
+              <th title="З яким записом і які поля змінено">Запис</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of rows(); track r.id) {
+              <tr>
+                <td class="text-sm whitespace-nowrap text-muted">{{ dateTime(r.at) }}</td>
+                <td class="text-sm">{{ r.company?.name ?? '—' }}</td>
+                <td>
+                  @if (r.actor; as a) {
+                    <p class="text-sm">{{ a.fullName }}</p>
+                    <p class="text-xs text-muted">{{ a.email }}</p>
+                  } @else {
+                    <span class="text-sm text-muted">система</span>
+                  }
+                </td>
+                <td class="text-sm">{{ actionText(r.action) }}</td>
+                <td class="text-sm text-muted">
+                  {{ entityText(r.entity) }}
+                  @if (r.fields.length) {
+                    <span class="text-xs">· {{ r.fields.join(', ') }}</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </ui-table>
+    </section>
+  }
+</div>

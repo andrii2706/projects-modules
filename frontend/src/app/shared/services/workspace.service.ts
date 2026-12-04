@@ -1,5 +1,6 @@
 import { inject, Injectable, signal } from '@angular/core';
 import type { ProjectListItem } from '../interfaces/project.interface';
+import { CompanyScopeService } from './company-scope.service';
 import { ProjectsApiService } from './projects-api.service';
 
 /**
@@ -9,6 +10,8 @@ import { ProjectsApiService } from './projects-api.service';
 @Injectable({ providedIn: 'root' })
 export class WorkspaceService {
   private readonly api = inject(ProjectsApiService);
+  /** The main administrator: the keys of the projects tell which company a request about a project names. */
+  private readonly scope = inject(CompanyScopeService);
   private readonly _projects = signal<ProjectListItem[]>([]);
   private pending: Promise<void> | null = null;
 
@@ -20,13 +23,14 @@ export class WorkspaceService {
     if (force) this.pending = null;
     this.pending ??= this.api
       .projects()
-      .then((list) => this._projects.set(list))
+      .then((list) => this.set(list))
       .catch(() => undefined);
     return this.pending;
   }
 
   /** The list of the start page came — the menu takes it instead of asking again. */
   set(list: ProjectListItem[]) {
+    this.scope.remember(list);
     this._projects.set(list);
     this.pending = Promise.resolve();
   }

@@ -7,6 +7,7 @@ import { Industry1795700000000 } from './1795700000000-Industry.js';
 import { Billing1795800000000 } from './1795800000000-Billing.js';
 import { BankSync1795900000000 } from './1795900000000-BankSync.js';
 import { PublicOffer1796000000000 } from './1796000000000-PublicOffer.js';
+import { AdminAccounts1796100000000 } from './1796100000000-AdminAccounts.js';
 
 /** In order; a new change is a new migration at the end, never an edit of an old one. */
 export const MIGRATIONS = [
@@ -19,4 +20,5 @@ export const MIGRATIONS = [
   Billing1795800000000,
   BankSync1795900000000,
   PublicOffer1796000000000,
+  AdminAccounts1796100000000,
 ];

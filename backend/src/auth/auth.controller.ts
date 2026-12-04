@@ -18,8 +18,8 @@ import {
   ForgotDto,
   LoginDto,
   ResetDto,
+  PasswordStepDto,
   SignupDto,
-  SwitchCompanyDto,
   TicketDto,
   TokenDto,
 } from './auth.dto.js';
@@ -146,6 +146,15 @@ export class AuthController {
     return this.login.loginCode(dto.ticket, dto.code, res, req.ip ?? null);
   }
 
+  /** A temporary password of the main administrator: the person sets his own before the code from the phone. */
+  @Public()
+  @Post('login/password')
+  @HttpCode(200)
+  signInPassword(@Body() dto: PasswordStepDto, @Req() req: Request) {
+    this.limiter.check(req.ip, 'login');
+    return this.login.loginPassword(dto.ticket, dto.newPassword, req.ip ?? null);
+  }
+
   @Public()
   @Post('login/setup')
   @HttpCode(200)
@@ -171,23 +180,6 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     return this.login.changePassword(user, dto.currentPassword, dto.newPassword, res, req.ip ?? null);
-  }
-
-  /** The main administrator signed in here: every company of the module, and a move to one of them. */
-  @Get('companies')
-  companies(@CurrentUser() user: ProjectsUser) {
-    return this.login.companies(user);
-  }
-
-  @Post('company')
-  @HttpCode(200)
-  switchCompany(
-    @CurrentUser() user: ProjectsUser,
-    @Body() dto: SwitchCompanyDto,
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ) {
-    return this.login.switchCompany(user, dto.legalEntityId, res, req.ip ?? null);
   }
 
   @Public()

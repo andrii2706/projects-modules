@@ -13,6 +13,28 @@
   </aside>
 
   <form class="card flex flex-col gap-5 p-5 sm:p-6" (submit)="save($event)" novalidate>
+    @if (scope.active()) {
+      <!-- the main administrator has no company of his own: whose project it is -->
+      <div>
+        <label class="label" for="project-company">Компанія</label>
+        <ui-select
+          inputId="project-company"
+          placeholder="Оберіть компанію"
+          [options]="scope.options()"
+          [value]="company()"
+          [searchable]="scope.options().length > 7"
+          [invalid]="!!errors()['company']"
+          (valueChange)="company.set($any($event) ?? '')"
+        />
+        @if (errors()['company']) {
+          <p class="mt-1 text-xs text-danger">{{ errors()['company'] }}</p>
+        } @else {
+          <p class="mt-1 text-xs text-muted">
+            Проєкт належатиме цій компанії — її люди працюватимуть у ньому.
+          </p>
+        }
+      </div>
+    }
     <div class="grid gap-4 sm:grid-cols-[1fr_180px]">
       <div>
         <label class="label" for="name">Назва</label>

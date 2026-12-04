@@ -35,6 +35,8 @@ import {
   UiSelectComponent,
 } from '@mr/ui';
 import type { SelectOption } from '@mr/ui';
+import { CompanyPickerComponent } from '../../shared/components/company-picker/company-picker.component';
+import { CompanyScopeService } from '../../shared/services/company-scope.service';
 
 /**
  * The dashboard of a lead: the numbers of the period, his projects by stages (the columns of each board), the people
@@ -45,6 +47,7 @@ import type { SelectOption } from '@mr/ui';
   selector: 'app-dashboard',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    CompanyPickerComponent,
     UiPageLoaderComponent,
     RouterLink,
     UiSelectComponent,
@@ -56,6 +59,8 @@ import type { SelectOption } from '@mr/ui';
   templateUrl: './dashboard.component.html',
 })
 export class DashboardComponent {
+  /** The main administrator has no company: this page of one company waits for his choice (never a 409). */
+  protected readonly scope = inject(CompanyScopeService);
   private readonly api = inject(ProjectsApiService);
 
   protected readonly periods = DASHBOARD_PERIODS;
@@ -64,8 +69,15 @@ export class DashboardComponent {
   protected readonly days = signal<number>(DASHBOARD_DEFAULT_DAYS);
 
   protected readonly data = resource({
-    params: () => ({ project: this.project(), assignee: this.assignee(), days: this.days() }),
-    loader: ({ params }) => this.api.dashboard(params),
+    params: () =>
+      this.scope.params() && {
+        ...this.scope.params(),
+        project: this.project(),
+        assignee: this.assignee(),
+        days: this.days(),
+      },
+    loader: ({ params: { project, assignee, days } }) =>
+      this.api.dashboard({ project, assignee, days }),
   });
   protected readonly view = computed(() => loaded(this.data) ?? null);
 
@@ -145,5 +157,7 @@ export class DashboardComponent {
   /** the loader of the page: after 200 ms, at least 400 ms (no flicker) */
   /** «PDF по працівниках» is open. */
   protected readonly report = signal(false);
-  protected readonly loading = delayedBusy(computed(() => !this.data.error() && !this.view()));
+  protected readonly loading = delayedBusy(
+    computed(() => !this.scope.missing() && !this.data.error() && !this.view()),
+  );
 }

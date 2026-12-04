@@ -75,9 +75,12 @@ export interface SignupForm {
 /** The state of a page opened by the link of a letter. */
 export type LinkPageState = 'checking' | 'form' | 'done' | 'invalid';
 
-/** GET api/auth/companies — the companies the main administrator moves between. */
-export interface AdminCompany {
-  id: string;
-  name: string;
-  edrpou: string;
+/**
+ * The step after a right password: the code (CODE), setting it up (SETUP) or — a temporary password of the main
+ * administrator — a password of one's own first (PASSWORD, then CODE / SETUP).
+ */
+export interface ModuleLoginChallenge {
+  twoFactor: 'CODE' | 'SETUP' | 'PASSWORD';
+  ticket: string;
+  expiresAt: string;
 }

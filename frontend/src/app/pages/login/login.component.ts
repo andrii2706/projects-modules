@@ -11,7 +11,6 @@ import {
 import type { ModuleAction } from '../../../platform/contracts/apps';
 import {
   isLoginChallenge,
-  type LoginChallenge,
   type SessionUser,
   type TwoFactorSetup,
 } from '../../../platform/contracts/session';
@@ -25,7 +24,11 @@ import {
   MODULE_TITLE,
 } from '../../shared/constants/projects.constants';
 import { LoginPreviewComponent } from './login-preview/login-preview.component';
-import type { AuthOptions, LoginStep } from '../../shared/interfaces/auth.interface';
+import type {
+  AuthOptions,
+  LoginStep,
+  ModuleLoginChallenge,
+} from '../../shared/interfaces/auth.interface';
 import { ModuleAuthService } from '../../shared/services/module-auth.service';
 import { PortalAuthService } from '../../shared/services/portal-auth.service';
 import { apiMessage, markModuleEntry, ssoUrl } from '../../shared/utils/projects.utils';
@@ -114,6 +117,8 @@ export class LoginComponent {
 
   protected readonly newPassword = signal('');
   protected readonly repeatPassword = signal('');
+  /** The password is a temporary one of the main administrator: one's own first, then the code from the phone. */
+  protected readonly temporary = signal(false);
 
   /** What the page offers besides the password: the portal, the sign-up of a company. */
   protected readonly options = signal<AuthOptions>({ portal: false, signup: false });
@@ -174,8 +179,8 @@ export class LoginComponent {
     this.busy.set(true);
     try {
       const answer = await this.auth.login(this.email(), this.password());
-      if (isLoginChallenge(answer)) await this.second(answer);
-      else this.after(answer);
+      if (isLoginChallenge(answer)) await this.second(answer as ModuleLoginChallenge);
+      else this.after(answer as SessionUser);
     } catch (err) {
       this.error.set(apiMessage(err, 'Не вдалося увійти'));
       // a wrong password is typed again
@@ -188,10 +193,19 @@ export class LoginComponent {
     }
   }
 
-  private async second(challenge: LoginChallenge) {
+  private async second(challenge: ModuleLoginChallenge) {
     this.ticket.set(challenge.ticket);
     this.code.set('');
     this.recovery.set(false);
+    if (challenge.twoFactor === 'PASSWORD') {
+      // a temporary password of the main administrator: one's own before the code from the phone
+      this.temporary.set(true);
+      this.newPassword.set('');
+      this.repeatPassword.set('');
+      this.touched.set(false);
+      this.step.set('change');
+      return;
+    }
     if (challenge.twoFactor === 'CODE') {
       this.step.set('code');
       return;
@@ -263,6 +277,14 @@ export class LoginComponent {
     if (this.changeProblem() || this.busy()) return;
     this.busy.set(true);
     try {
+      if (this.temporary()) {
+        // the sign-in goes on: the code from the phone (or setting it up) with the new ticket
+        const next = await this.auth.loginPassword(this.ticket(), this.newPassword());
+        this.temporary.set(false);
+        this.password.set(this.newPassword());
+        await this.second(next);
+        return;
+      }
       this.after(await this.auth.changePassword(this.password(), this.newPassword()));
     } catch (err) {
       this.error.set(apiMessage(err, 'Не вдалося змінити пароль'));
@@ -296,6 +318,7 @@ export class LoginComponent {
 
   protected back(clearError = true) {
     this.step.set('password');
+    this.temporary.set(false);
     this.ticket.set('');
     this.setup.set(null);
     this.code.set('');

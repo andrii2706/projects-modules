@@ -68,9 +68,15 @@ export interface SignedInUser {
   mustChangePassword: boolean;
 }
 
-/** The password was right — the code from the phone (CODE) or setting it up (SETUP) comes next. */
+/**
+ * The step after a right password: the code from the phone (CODE), setting it up (SETUP) or — a temporary password
+ * of the main administrator — a password of one's own first (PASSWORD).
+ */
+export type LoginStep = 'CODE' | 'SETUP' | 'PASSWORD';
+
+/** The password was right — the next step of the sign-in. */
 export interface LoginChallenge {
-  twoFactor: 'CODE' | 'SETUP';
+  twoFactor: LoginStep;
   ticket: string;
   expiresAt: string;
 }
@@ -149,11 +155,4 @@ export interface AccessInvitationView {
 export interface SupportVisit {
   at: string;
   reason: string;
-}
-
-/** GET api/auth/companies — the companies the main administrator moves between. */
-export interface AdminCompany {
-  id: string;
-  name: string;
-  edrpou: string;
 }

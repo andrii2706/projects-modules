@@ -160,9 +160,9 @@ export class NotificationsService implements OnApplicationBootstrap, OnModuleDes
   private async leads(user: ProjectsUser): Promise<number> {
     const [{ count }] = (await this.db.query(
       `SELECT count(*)::int AS count FROM projects
-        WHERE legal_entity_id = $1 AND archived_at IS NULL
+        WHERE ($1::uuid IS NULL OR legal_entity_id = $1) AND archived_at IS NULL
           AND (lead_id = $2 OR (lead_id IS NULL AND created_by = $2))`,
-      [this.access.entityOf(user), user.id],
+      [this.access.scopeOf(user), user.id],
     )) as { count: number }[];
     return count;
   }

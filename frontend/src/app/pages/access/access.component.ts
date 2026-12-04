@@ -26,6 +26,8 @@ import { AccessApiService } from '../../shared/services/access-api.service';
 import { SessionService } from '../../shared/services/session.service';
 import { canManageAccess, roleLabel, whenText } from '../../shared/utils/access.utils';
 import { apiMessage, fieldErrorsOf } from '../../shared/utils/projects.utils';
+import { CompanyPickerComponent } from '../../shared/components/company-picker/company-picker.component';
+import { CompanyScopeService } from '../../shared/services/company-scope.service';
 
 /**
  * «Доступ» (the heads of the company): who of the company is in this module. Nobody gets in from the portal
@@ -35,10 +37,18 @@ import { apiMessage, fieldErrorsOf } from '../../shared/utils/projects.utils';
 @Component({
   selector: 'app-access',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiPageLoaderComponent, UiAlertComponent, UiSelectComponent, UiButtonComponent],
+  imports: [
+    CompanyPickerComponent,
+    UiPageLoaderComponent,
+    UiAlertComponent,
+    UiSelectComponent,
+    UiButtonComponent,
+  ],
   templateUrl: './access.component.html',
 })
 export class AccessComponent {
+  /** The main administrator has no company: this page of one company waits for his choice (never a 409). */
+  protected readonly scope = inject(CompanyScopeService);
   private readonly api = inject(AccessApiService);
   private readonly toast = inject(UiToastService);
   private readonly confirm = inject(UiConfirmService);
@@ -51,12 +61,15 @@ export class AccessComponent {
   protected readonly allowed = computed(() => canManageAccess(this.session.user()));
 
   protected readonly access = resource({
-    params: () => (this.allowed() ? true : undefined),
+    params: () => (this.allowed() ? this.scope.params() : undefined),
     loader: () => this.api.list(),
   });
   /** the loader of the page: after 200 ms, at least 400 ms (no flicker) */
   protected readonly loading = delayedBusy(
-    computed(() => this.allowed() && !this.access.error() && !this.access.hasValue()),
+    computed(
+      () =>
+        this.allowed() && !this.scope.missing() && !this.access.error() && !this.access.hasValue(),
+    ),
   );
 
   protected readonly form = signal<InviteForm>({ email: '', role: 'HR' });

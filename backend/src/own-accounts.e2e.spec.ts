@@ -312,37 +312,36 @@ describe('projects — the own sign-in', () => {
       .expect(200);
     const chief = cookieOf(enabled);
     const session = await http().get('/api/auth/session').set('Cookie', chief).expect(200);
-    expect(session.body.user).toMatchObject({ role: 'ADMIN', via: 'login', support: null });
-    expect(session.body.user.legalEntityName).toBeTruthy();
+    // no company of his own: he sees every one
+    expect(session.body.user).toMatchObject({ role: 'ADMIN', via: 'login', support: null, legalEntityId: null });
 
-    // every company; a move to one of them is in its journal
-    const companies = await http().get('/api/auth/companies').set('Cookie', chief).expect(200);
+    const companies = await http().get('/api/admin/companies').set('Cookie', chief).expect(200);
     const vyhadana = (companies.body as { id: string; name: string }[]).find((c) => c.name === 'ТОВ «Вигадана»')!;
     expect(vyhadana).toBeTruthy();
-    const moved = await http()
-      .post('/api/auth/company')
-      .set('Cookie', chief)
-      .send({ legalEntityId: vyhadana.id })
-      .expect(200);
-    const inside = cookieOf(moved);
-    expect(inside).not.toBe('');
-    const now = await http().get('/api/auth/session').set('Cookie', inside).expect(200);
-    expect(now.body.user).toMatchObject({ role: 'ADMIN', legalEntityName: 'ТОВ «Вигадана»' });
 
-    // he sees and changes everything there, the access too
-    const projects = await http().get('/api/projects').set('Cookie', inside).expect(200);
-    expect((projects.body as { key: string }[]).map((p) => p.key)).toContain('ВК');
-    const list = await http().get('/api/access').set('Cookie', inside).expect(200);
+    // every project of every company; a project by its key
+    const projects = await http().get('/api/projects').set('Cookie', chief).expect(200);
+    expect(
+      (projects.body as { key: string; company: { name: string } }[]).find((p) => p.key === 'ВК')?.company.name,
+    ).toBe('ТОВ «Вигадана»');
+    await http()
+      .get(`/api/projects/${encodeURIComponent('ВК')}`)
+      .set('Cookie', chief)
+      .expect(200);
+    // a page of one company: he names it
+    await http().get('/api/access').set('Cookie', chief).expect(409);
+    const list = await http().get('/api/access').set('Cookie', chief).set('X-Company-Id', vyhadana.id).expect(200);
     expect(list.body.accounts.map((a: { email: string }) => a.email)).not.toContain('chief@example.com');
     await http()
       .post('/api/access/invitations')
-      .set('Cookie', inside)
+      .set('Cookie', chief)
+      .set('X-Company-Id', vyhadana.id)
       .send({ email: 'accountant@example.com', role: 'HR' })
       .expect(201);
 
-    // the others never get the list of the companies nor move
+    // the others never get the pages of the main administrator, nor name another company
     await http()
-      .get('/api/auth/companies')
+      .get('/api/admin/companies')
       .set('Cookie', head)
       .expect((r) => expect([401, 403]).toContain(r.status));
   });

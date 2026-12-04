@@ -1,5 +1,6 @@
 import { Controller, Get, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AdminModule } from './admin/admin.module.js';
 import { AuditModule } from './audit/audit.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { BillingGateModule } from './billing/billing-gate.service.js';
@@ -44,6 +45,7 @@ class HealthController {
     CompanyModule,
     BillingModule,
     IntegrationModule,
+    AdminModule,
   ],
   controllers: [HealthController],
 })

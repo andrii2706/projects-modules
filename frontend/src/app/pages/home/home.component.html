@@ -20,6 +20,8 @@
         </p>
       }
     </div>
+    <!-- the main administrator: the projects of every company, or of one -->
+    <app-company-picker class="flex-[0_1_auto]" inputId="projects-company" [allowAll]="true" />
     <label class="relative flex min-w-0 flex-[0_1_280px] items-center">
       <span class="sr-only">Пошук проєктів</span>
       <svg
@@ -141,6 +143,9 @@
           <tr>
             <th class="w-8"><span class="sr-only">Відмічено</span></th>
             <th>Назва</th>
+            @if (scope.active()) {
+              <th title="Компанія, якій належить проєкт">Компанія</th>
+            }
             <th>Ключ</th>
             <th>Тип</th>
             <th>Керівник</th>
@@ -178,6 +183,9 @@
                   }
                 </a>
               </td>
+              @if (scope.active()) {
+                <td class="text-sm text-muted">{{ p.company?.name ?? '—' }}</td>
+              }
               <td class="font-mono text-[13px]">{{ p.key }}</td>
               <td>
                 <span class="badge bg-sunken">{{ typeLabels()[p.type] }}</span>

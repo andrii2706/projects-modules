@@ -1,6 +1,8 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
+import { COMPANY_REQUIRED } from '../auth/auth.constants.js';
+import { entityScope, isMainAdmin, requireEntity } from '../common/utils/entity-scope.utils.js';
 import type { ProjectsUser } from '../shared/interfaces/auth.interface.js';
 import type { ProjectRole } from '../shared/interfaces/project.interface.js';
 import { Project } from './entities/project.entity.js';
@@ -23,13 +25,14 @@ export class AccessService {
     @InjectDataSource() private readonly db: DataSource,
   ) {}
 
+  /** The company of a page of one company (the main administrator names it — otherwise 409 «Оберіть компанію»). */
   entityOf(user: ProjectsUser): string {
-    if (!user.legalEntityId) {
-      throw new ForbiddenException(
-        'Обліковий запис не прив’язано до юрособи — відкрийте модуль з порталу, обравши юрособу',
-      );
-    }
-    return user.legalEntityId;
+    return requireEntity(user);
+  }
+
+  /** The companies of a list: null — every one (the main administrator who named none). */
+  scopeOf(user: ProjectsUser): string | null {
+    return entityScope(user);
   }
 
   isManager(user: Pick<ProjectsUser, 'role'>): boolean {
@@ -37,14 +40,33 @@ export class AccessService {
   }
 
   async project(user: ProjectsUser, key: string): Promise<ReachedProject> {
-    const project = await this.projects.findOneBy({
-      legalEntityId: this.entityOf(user),
-      key: (key ?? '').trim().toUpperCase(),
-    });
+    const wanted = (key ?? '').trim().toUpperCase();
+    const scope = this.scopeOf(user);
+    const project = scope
+      ? await this.projects.findOneBy({ legalEntityId: scope, key: wanted })
+      : await this.anyCompany(user, wanted);
     if (!project) throw new NotFoundException('Проєкт не знайдено');
     const role = await this.roleIn(user, project);
     if (!role) throw new NotFoundException('Проєкт не знайдено');
     return Object.assign(project, { role });
+  }
+
+  /**
+   * The main administrator opened a project without naming its company: the key of one company is enough; the
+   * rest of this request works inside that company (its people, its journal). Two companies with the same key —
+   * he names the company.
+   */
+  private async anyCompany(user: ProjectsUser, key: string): Promise<Project | null> {
+    if (!isMainAdmin(user)) return null;
+    const found = await this.projects.find({ where: { key }, take: 2 });
+    if (found.length > 1) {
+      throw new ConflictException({
+        code: COMPANY_REQUIRED,
+        message: `Ключ ${key} мають проєкти кількох компаній — оберіть компанію`,
+      });
+    }
+    if (found[0]) user.legalEntityId = found[0].legalEntityId;
+    return found[0] ?? null;
   }
 
   /** What the person may do in the project; null — they do not see it. */
